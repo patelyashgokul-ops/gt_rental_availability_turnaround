@@ -16,12 +16,12 @@ class Booking(models.Model):
     warehouse_id = fields.Many2one("stock.warehouse", required=True, check_company=True, index=True)
     partner_id = fields.Many2one("res.partner", required=True, check_company=True, tracking=True)
     user_id = fields.Many2one("res.users", required=True, default=lambda s: s.env.user, check_company=True)
-    pickup_at = fields.Datetime(required=True, tracking=True, index=True)
-    return_at = fields.Datetime(required=True, tracking=True, index=True)
+    pickup_at = fields.Datetime("Requested pickup", required=True, tracking=True, index=True)
+    return_at = fields.Datetime("Scheduled return", required=True, tracking=True, index=True)
     state = fields.Selection([("draft", "Draft"), ("confirmed", "Confirmed"), ("cancelled", "Cancelled")],
                              default="draft", required=True, readonly=True, copy=False, index=True, tracking=True)
     line_ids = fields.One2many("gt.rental.booking.line", "booking_id", copy=True)
-    sale_id = fields.Many2one("sale.order", ondelete="restrict", check_company=True,
+    sale_id = fields.Many2one("sale.order", "Sales order", ondelete="restrict", check_company=True, index=True,
                               groups="sales_team.group_sale_salesman")
     customer_reference = fields.Char()
     notes = fields.Text(tracking=True)
@@ -81,7 +81,10 @@ class Booking(models.Model):
             self._draft()
         else:
             authorize(self.env)
-        return super(Booking, self.with_context(tracking_disable=False, mail_notrack=False)).write(vals)
+        result = super(Booking, self.with_context(tracking_disable=False, mail_notrack=False)).write(vals)
+        if "line_ids" in vals:
+            self.line_ids.invalidate_recordset(["status", "reason", "estimated_ready", "minutes"])
+        return result
 
     @api.ondelete(at_uninstall=False)
     def _keep_history(self):
@@ -141,7 +144,11 @@ class Booking(models.Model):
             authorize(self.env, manager=True)
             units = self.line_ids.equipment_id
             serialize(units)
-            if (self.pickup_at <= fields.Datetime.now() or not all(self.env["gt.rental.planning"]._positions(units).values())
+            now = fields.Datetime.now()
+            overdue = self.env["gt.rental.booking.line"].sudo().search_count([
+                ("equipment_id", "in", units.ids), ("booking_id.state", "=", "confirmed"),
+                ("return_at", "<=", now)], limit=1)
+            if (overdue or self.pickup_at <= now or not all(self.env["gt.rental.planning"]._positions(units).values())
                     or any(e.readiness not in ("ready", "unverified") for e in units)):
                 raise ValidationError(_("Verify custody. Only future uncollected reservations can be cancelled."))
         elif self.state != "draft":
@@ -158,6 +165,21 @@ class Booking(models.Model):
                     name=_("Check availability"), context=dict(default_booking_id=self.id,
                     default_company_id=self.company_id.id, default_warehouse_id=self.warehouse_id.id,
                     default_pickup_at=self.pickup_at, default_return_at=self.return_at))
+
+
+class SaleOrder(models.Model):
+    _inherit = "sale.order"
+
+    @api.constrains("company_id", "warehouse_id", "partner_id")
+    def _check_linked_reservations(self):
+        # Order editors need no rental access. Never name hidden bookings.
+        linked = self.env["gt.rental.booking"].sudo().search([
+            ("sale_id", "in", self.ids), ("confirmed_at", "!=", False)])
+        for b in linked:
+            order = b.sale_id
+            if (order.company_id != b.company_id or order.warehouse_id != b.warehouse_id
+                    or order.partner_id.commercial_partner_id != b.partner_id.commercial_partner_id):
+                raise ValidationError(_("Keep the commercial partner, warehouse and company of linked reservations."))
 
 
 class Allocation(models.Model):

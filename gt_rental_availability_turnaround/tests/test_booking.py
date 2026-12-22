@@ -181,6 +181,54 @@ class TestBooking(RentalCase):
         self.reject(self.book, sale_id=order.id, company_id=self.b.id, warehouse_id=self.wb.id,
                     partner_id=self.b.partner_id.id)
         self.assertEqual(order.state, "draft")
+        other = self.env["res.partner"].create({"name": "Unrelated customer"})
+        self.reject(order.write, {"partner_id": other.id})
+        self.reject(self.book, partner_id=other.id, sale_id=order.id)
+
+    def test_enrollment_scope_and_custody(self):
+        camera = self.Equipment.create(dict(self.values, product_id=self.camera.id, lot_id=self.other.id))
+        quant = self.env["stock.quant"]
+        quant._update_available_quantity(self.camera, self.ready, 1, lot_id=self.other)
+        self.reject(self.as_role(camera, self.user).action_enroll)
+        self.as_role(camera, self.manager).action_enroll()
+        self.assertEqual(camera.enrolled_by, self.manager)
+        b = self.book(camera)
+        b.action_confirm()
+        quant._update_available_quantity(self.camera, self.ready, -1, lot_id=self.other)
+        quant._update_available_quantity(self.camera, self.custody, 1, lot_id=self.other)
+        self.reject(b.action_cancel, "Awaiting customer")
+        self.assertEqual(b.state, "confirmed")
+
+    def test_workspace_scope(self):
+        other = self.Equipment.create(dict(self.values, product_id=self.camera.id, lot_id=self.other.id))
+        foreign = self.Equipment.create(dict(self.values, company_id=self.b.id, warehouse_id=self.wb.id,
+                                             lot_id=self.foreign.id))
+        wh = self.env["stock.warehouse"].create(dict(name="Annex", code="ANN", company_id=self.a.id))
+        annex = self.Equipment.create(dict(self.values, warehouse_id=wh.id,
+                                          lot_id=self.serial.copy({"name": "Annex serial"}).id))
+        self.reject(self.book, annex)
+        b = self.book(self.unit)
+        b.action_confirm()
+        draft = self.book()
+        workspace = self.as_role(self.env["gt.rental.check"], self.user)
+        check = workspace.with_context(**draft.action_check()["context"]).create({"equipment_id": self.unit.id})
+        check.action_search()
+        self.assertFalse(check.result_ids.equipment_id & (annex | foreign | other))
+        check.result_ids.filtered(lambda r: r.equipment_id == self.unit).selected = True
+        self.reject(check.action_add)
+        self.assertFalse(draft.line_ids)
+        self.reject(self.as_role(check, self.technician).action_add)
+
+    def test_protected_commands(self):
+        b = self.book(self.unit)
+        b.action_confirm()
+        draft = self.book()
+        self.reject(draft.write, {"line_ids": [Command.link(b.line_ids.id)]})
+        self.reject(b.line_ids.write, {"booking_id": draft.id})
+        self.reject(b.with_context(import_file=True).write, {"state": "draft"})
+        self.reject(self.as_role(b, self.manager).line_ids.unlink)
+        self.reject(self.as_role(self.book(self.unit), self.manager).action_confirm)
+        self.assertEqual(b.line_ids.equipment_id, self.unit)
 
     def test_76_82_ui(self):
         b = self.book(self.unit)
