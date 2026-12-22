@@ -32,9 +32,9 @@ def run(env):
     E = env["gt.rental.equipment"]
     base = fields.Datetime.now() + timedelta(days=1)
 
-    def equipment(n):
+    def equipment(n, offset=0):
         lots = env["stock.lot"].create([dict(name=f"P-{i}", product_id=product.id,
-                    company_id=company.id) for i in range(n)])
+                    company_id=company.id) for i in range(offset, offset+n)])
         units = E.create([dict(name=l.name, product_id=product.id, warehouse_id=warehouse.id,
                               lot_id=l.id) for l in lots])
         for lot in lots:
@@ -42,7 +42,7 @@ def run(env):
         units.action_enroll()
         return units
 
-    units = equipment(500)
+    units = equipment(2)
     ids = units.ids
 
     def data(hour, items):
@@ -104,23 +104,30 @@ def run(env):
                 assert any(len(row[1]) > 1 for row in outcomes)
                 assert len(lines) == count * states.count("confirmed")
     print("RACES PASSED", flush=True)
+    ids.extend(equipment(498, 2).ids)
     benchmark(env, ids, data, base)
 
 
 def benchmark(env, ids, data, base):
     # Synthetic completed history for read load only. Never create overdue live reservations.
-    B = env["gt.rental.booking"]
     start = perf_counter()
-    for batch in range(50):
-        values = [data(-1000 - batch * 4, [ids[(2*i) % 500], ids[(2*i+1) % 500]])
-                  for i in range(batch*100, batch*100+100)]
-        records = B.with_context(tracking_disable=True).create(values)
-        env.flush_all()
-        env.cr.execute("UPDATE gt_rental_booking SET state='cancelled', cancellation_reason='Synthetic history', "
-                       "cancelled_by=%s, cancelled_at=now() WHERE id IN %s", (env.uid, tuple(records.ids)))
-        env.cr.execute("UPDATE gt_rental_booking_line SET blocked_start=pickup_at, "
-                       "blocked_end=return_at + interval '1 hour' WHERE booking_id IN %s", (tuple(records.ids),))
-        env.cr.commit()
+    env.flush_all()
+    env.cr.execute("""
+        WITH history AS (
+          INSERT INTO gt_rental_booking
+            (name, company_id, warehouse_id, partner_id, user_id, pickup_at, return_at, state,
+             cancellation_reason, cancelled_by, cancelled_at, reservation_revision)
+          SELECT 'BENCH-'||i, %s, %s, %s, %s, now()-(i+4)*interval '1 day',
+                 now()-(i+4)*interval '1 day'+interval '2 hours', 'cancelled',
+                 'Synthetic history', %s, now(), 0 FROM generate_series(1,5000) i
+          RETURNING id, company_id, warehouse_id, pickup_at, return_at
+        )
+        INSERT INTO gt_rental_booking_line
+          (booking_id, company_id, warehouse_id, equipment_id, pickup_at, return_at, blocked_start, blocked_end)
+        SELECT id, company_id, warehouse_id, (%s::int[])[1+mod(id*2+j,500)], pickup_at, return_at,
+               pickup_at, return_at+interval '1 hour' FROM history CROSS JOIN generate_series(0,1) j
+        """, (env.company.id, data(0, [])["warehouse_id"], env.company.partner_id.id, env.uid, env.uid, ids))
+    env.cr.commit()
     print("fixture seconds", perf_counter()-start, flush=True)
     measure(env, base)
 

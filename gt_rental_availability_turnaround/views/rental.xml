@@ -34,7 +34,7 @@
                         <group string="Preparation">
                             <field name="reference"/>
                             <field name="readiness" widget="badge" decoration-warning="readiness == 'unverified'" decoration-success="readiness == 'ready'"/>
-                            <field name="enrolled"/><field name="enrolled_by"/><field name="enrolled_at"/><button type="object" name="action_enroll" string="Verify opening stock" groups="group_manager" invisible="enrolled or not id"/>
+                            <field name="enrolled"/><field name="enrolled_by"/><field name="enrolled_at"/><button type="object" name="action_enroll" string="Verify opening stock" groups="gt_rental_availability_turnaround.group_manager" invisible="enrolled or not id"/>
                             <field name="hold_reason" invisible="not hold_reason"/>
                             <field name="rule_id"/>
                             <field name="override_enabled"/>
@@ -246,6 +246,7 @@
     <menuitem id="menu_equipment" parent="menu_root" action="action_equipment" sequence="10"/>
     <menuitem id="menu_rule" parent="menu_configuration" action="action_rule" sequence="20"/>
     <menuitem id="menu_template" parent="menu_configuration" action="action_template" sequence="30"/>
-    <menuitem id="menu_warehouse" parent="menu_configuration" action="action_warehouse" sequence="50" groups="group_manager"/>
+    <menuitem id="menu_warehouse" parent="menu_configuration" action="action_warehouse" sequence="50" groups="gt_rental_availability_turnaround.group_manager"/>
 </odoo>
+
 

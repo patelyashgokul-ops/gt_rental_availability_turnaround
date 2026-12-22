@@ -32,7 +32,7 @@
                     <button name="action_check" type="object" string="Check availability" invisible="state != 'draft'"/>
                     <button name="action_confirm" type="object" string="Confirm booking" class="btn-primary" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
                     <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel booking" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
-                    <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel reservation" invisible="state != 'confirmed'" groups="group_manager"/>
+                    <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel reservation" invisible="state != 'confirmed'" groups="gt_rental_availability_turnaround.group_manager"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -174,3 +174,4 @@
     <menuitem id="menu_blocked" action="action_blocked" parent="menu_bookings" sequence="4"/>
     <menuitem id="menu_check" action="action_check" parent="menu_availability" sequence="5"/>
 </odoo>
+
