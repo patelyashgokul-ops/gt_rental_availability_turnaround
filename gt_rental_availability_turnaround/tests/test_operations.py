@@ -275,6 +275,9 @@ class TestOperations(RentalCase):
         task.action_approve("Passed all tests")
         b = self.book()
         b.action_pickup()
+        defaults = self.as_role(wizard,self.user).with_context(default_mode="return",
+            default_booking_id=b.id).default_get(["mode","booking_id","line_ids"])
+        self.assertEqual(defaults["line_ids"], [Command.set(b.line_ids.ids)])
         self.as_role(wizard,self.user).create(dict(mode="return",company_id=self.a.id,
             booking_id=b.id,line_ids=[Command.set(b.line_ids.ids)],condition="good")).action_apply()
         self.assertEqual(b.state,"returned")
@@ -286,8 +289,46 @@ class TestOperations(RentalCase):
         self.reject(b.action_pickup)
         self.assertEqual(b.state, "confirmed")
         q = self.env["stock.quant"].search([("lot_id","=",self.serial.id),("location_id","=",self.ready.id)])
+        self.reject(self.as_role(q,self.manager).write, {"quantity":0})
+        self.reject(self.as_role(q,self.manager).with_context(default_quantity=1).create,
+                    dict(lot_id=self.serial.id,product_id=self.projector.id,location_id=self.ready.id))
         q.with_context(inventory_mode=True).inventory_quantity = 0
         self.reject(q._apply_inventory)
         self.position(self.unit,self.ready)
+
+    def test_03_15_20_26_27_59_99_104(self):
+        self.reject(self.Equipment.create, self.invalid)
+        self.ready_units()
+        booking = self.book()
+        self.reject(booking.action_return, booking.line_ids.ids, "good")
+        self.reject(self.as_role(booking,self.outsider).action_pickup)
+        quant = self.env["stock.quant"]
+        quant._update_available_quantity(self.projector,self.ready,-1,lot_id=self.serial)
+        quant._update_available_quantity(self.projector,self.wa.lot_stock_id,1,lot_id=self.serial)
+        self.reject(booking.action_pickup)
+        quant._update_available_quantity(self.projector,self.wa.lot_stock_id,-1,lot_id=self.serial)
+        quant._update_available_quantity(self.projector,self.ready,1,lot_id=self.serial)
+        move = self.env["stock.move"].create(dict(product_id=self.projector.id,product_uom_qty=1,
+            uom_id=self.projector.uom_id.id,location_id=self.ready.id,location_dest_id=self.prep.id,
+            company_id=self.a.id))
+        move._action_confirm()
+        move._do_unreserve()
+        self.assertEqual(move._update_reserved_quantity(1,self.ready,lot_id=self.serial),1)
+        self.reject(booking.action_pickup)
+        move._do_unreserve()
+        booking.action_pickup()
+        self.reject(booking.action_return, self.book(self.alt).line_ids.ids, "good")
+        booking.action_return(booking.line_ids.ids,"good")
+        task = booking.line_ids.task_id
+        self.reject(task.with_context(import_file=True).write, {"approved_at":self.now})
+        self.reject(task.event_ids.with_context(import_file=True).write, {"at":self.now})
+        self.reject(self.as_role(self.unit,self.manager).with_context(default_readiness="ready").write,
+                    {"last_ready_at":self.now})
+        self.reject(self.as_role(task,self.manager).action_approve,"Premature release")
+        self.assertFalse(task.approved_at)
+        self.manager.write({"company_ids":[Command.link(self.b.id)]})
+        for records in (task,task.event_ids,task.check_ids,booking):
+            other = records.with_user(self.manager).with_context(allowed_company_ids=self.b.ids)
+            self.assertFalse(other.search([("id","in",records.ids)]))
 
 

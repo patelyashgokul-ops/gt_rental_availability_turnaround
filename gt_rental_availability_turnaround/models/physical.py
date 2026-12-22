@@ -124,3 +124,29 @@ class MoveLine(models.Model):
         return super().write(vals)
 
 
+class Quant(models.Model):
+    _inherit = "stock.quant"
+
+    def write(self, vals):
+        # Inventory's private quantity updater operates in superuser mode.
+        # User-entered counted quantities still go through adjustment moves.
+        if not self.env.su and set(vals) & {"quantity", "reserved_quantity", "product_id", "lot_id",
+                                           "location_id", "owner_id", "package_id"}:
+            lots = self.sudo().lot_id | self.env["stock.lot"].browse(vals.get("lot_id") or [])
+            if managed(lots):
+                raise AccessError(_("Use a validated transfer for enrolled serials."))
+        return super().write(vals)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            ctx = self.env.context
+            lots = self.env["stock.lot"].browse([lot for v in vals_list
+                if (lot := v.get("lot_id", ctx.get("default_lot_id"))) and
+                (v.get("quantity", ctx.get("default_quantity")) or
+                 v.get("reserved_quantity", ctx.get("default_reserved_quantity")))])
+            if managed(lots):
+                raise AccessError(_("Cannot introduce physical quantities for enrolled serials."))
+        return super().create(vals_list)
+
+

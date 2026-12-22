@@ -49,6 +49,9 @@
                         </group>
                     </group>
                     <group><field name="notes"/></group>
+                    <field name="event_ids" readonly="1" invisible="not enrolled">
+                        <list><field name="at"/><field name="kind"/><field name="actor_id"/><field name="booking_id"/><field name="task_id"/><field name="reason"/><field name="movement_id" groups="stock.group_stock_user"/></list>
+                    </field>
                 </sheet>
                 <chatter/>
             </form>

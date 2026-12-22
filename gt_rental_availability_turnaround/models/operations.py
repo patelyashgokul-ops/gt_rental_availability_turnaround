@@ -1,7 +1,7 @@
 from datetime import timedelta
 from uuid import uuid4
 
-from odoo import _, api, fields, models
+from odoo import _, api, fields, models, Command
 from odoo.exceptions import AccessError, ValidationError
 
 from .booking import Allocation, Booking
@@ -522,6 +522,16 @@ class Operation(models.TransientModel):
     result = fields.Selection([("pass", "Passed"), ("fail", "Failed"), ("na", "Not applicable")])
     notes = fields.Text()
     evidence = fields.Binary(attachment=False)
+
+    @api.model
+    def default_get(self, names):
+        values = super().default_get(names)
+        if values.get("mode") == "return" and values.get("booking_id") and "line_ids" in names:
+            booking = self.env["gt.rental.booking"].browse(values["booking_id"])
+            booking.check_access("read")
+            issued = booking.line_ids.filtered(lambda line: line.execution == "rent")
+            values["line_ids"] = [Command.set(issued.ids)]
+        return values
 
     def action_apply(self):
         self.ensure_one()

@@ -11,8 +11,9 @@
                         <field name="booking_id" readonly="1" force_save="1"/><field name="customer_id"/><field name="return_at"/>
                         <field name="condition" required="mode == 'return'"/>
                     </group>
-                    <field name="line_ids" invisible="mode != 'return'" domain="[('booking_id','=',booking_id),('picked_at','!=',False),('returned_at','=',False)]" options="{'no_create':True}">
-                        <list create="0"><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="picked_at"/><field name="return_at"/></list>
+                    <div colspan="2" invisible="mode != 'return'" class="alert alert-info" role="alert">All outstanding units are selected. Remove any serials still with the customer or requiring another condition.</div>
+                    <field name="line_ids" string="Units returned now" invisible="mode != 'return'" required="mode == 'return'" domain="[('booking_id','=',booking_id),('picked_at','!=',False),('returned_at','=',False)]" options="{'no_create':True}">
+                        <list><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="picked_at"/><field name="return_at"/></list>
                     </field>
                     <field name="task_id" readonly="1" force_save="1" invisible="not task_id"/>
                     <field name="technician_id" invisible="mode != 'assign'" required="mode == 'assign'"/>
