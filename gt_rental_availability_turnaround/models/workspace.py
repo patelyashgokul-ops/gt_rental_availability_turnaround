@@ -1,4 +1,4 @@
-from odoo import _, fields, models, Command
+from odoo import _, api, fields, models, Command
 from odoo.exceptions import ValidationError
 
 from .planning import authorize
@@ -100,3 +100,11 @@ class Result(models.TransientModel):
     reason = fields.Char()
     conflict_start = fields.Datetime()
     conflict_end = fields.Datetime()
+
+    @api.constrains("check_id", "equipment_id")
+    def _check_scope(self):
+        self.check_id.check_access("write")
+        self.equipment_id.check_access("read")
+        for row in self:
+            if row.equipment_id.company_id != row.check_id.company_id:
+                raise ValidationError(_("Equipment belongs to another company."))

@@ -13,7 +13,7 @@ def authorize(env, manager=False):
     if env.su or env.user.has_group(MODULE + "group_manager"):
         return
     if manager or env.user.has_group(MODULE + "group_technician") or not env.user.has_group(MODULE + "group_user"):
-        raise AccessError(_("Insufficient rental permissions."))
+        raise AccessError(env._("Insufficient rental permissions."))
 
 
 def serialize(records):
@@ -26,7 +26,7 @@ def serialize(records):
     records.env.cr.execute(SQL(
         "SELECT id FROM %s WHERE id IN %s ORDER BY id FOR UPDATE", table, tuple(records.ids)))
     records.env.cr.execute(SQL(
-        "UPDATE %s SET reservation_revision = reservation_revision + 1 WHERE id IN %s",
+        "UPDATE %s SET reservation_revision = COALESCE(reservation_revision, 0) + 1 WHERE id IN %s",
         table, tuple(records.ids)))
     records.invalidate_recordset()
 
@@ -152,7 +152,8 @@ class Planning(models.AbstractModel):
                 code, reason = "CONDITIONAL", _("Opening stock verified. Readiness required before dispatch.")
             else:
                 code, reason = "AVAILABLE", _("Available for planning.")
-            visible = conflict and conflict.booking_id.with_env(self.env).has_access("read")
+            visible = (conflict and conflict.booking_id.with_env(self.env).has_access("read")
+                       and conflict.with_env(self.env).has_access("read"))
             results[e.id] = dict(reference=e.reference, start=start, stop=stop, end=end, policy=policy,
                                  code=code, reason=reason, booking=conflict.booking_id.id if visible else False,
                                  conflict_start=conflict.blocked_start if visible else False,

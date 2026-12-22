@@ -81,7 +81,7 @@ class Booking(models.Model):
             self._draft()
         else:
             authorize(self.env)
-        return super().write(vals)
+        return super(Booking, self.with_context(tracking_disable=False, mail_notrack=False)).write(vals)
 
     @api.ondelete(at_uninstall=False)
     def _keep_history(self):
