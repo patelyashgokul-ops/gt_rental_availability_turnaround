@@ -61,6 +61,25 @@ class Rule(models.Model):
     _product = models.UniqueIndex("(company_id, product_id) WHERE active AND product_id IS NOT NULL")
     _default = models.UniqueIndex("(company_id) WHERE active AND product_id IS NULL")
 
+    def _invalidate_policy(self):
+        self.env["gt.rental.equipment"].invalidate_model(["rule_id", "effective_minutes"])
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        self._invalidate_policy()
+        return records
+
+    def write(self, vals):
+        result = super().write(vals)
+        self._invalidate_policy()
+        return result
+
+    def unlink(self):
+        result = super().unlink()
+        self._invalidate_policy()
+        return result
+
     @api.constrains("active", "company_id", "product_id", "template_id")
     def _validate_rule(self):
         for rule in self.filtered("active"):
@@ -98,3 +117,4 @@ class RentalWarehouse(models.Model):
                 if (not loc.active or loc.usage != "internal" or loc.company_id != rec.company_id
                         or loc.warehouse_id != rec.warehouse_id):
                     raise ValidationError(_("Select active internal locations in this warehouse and company."))
+
