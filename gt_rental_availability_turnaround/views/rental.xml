@@ -35,7 +35,11 @@
                             <field name="reference"/>
                             <field name="readiness" widget="badge" decoration-warning="readiness == 'unverified'" decoration-success="readiness == 'ready'"/>
                             <field name="enrolled"/><field name="enrolled_by"/><field name="enrolled_at"/><button type="object" name="action_enroll" string="Verify opening stock" groups="gt_rental_availability_turnaround.group_manager" invisible="enrolled or not id"/>
-                            <field name="hold_reason" invisible="not hold_reason"/>
+                            <button type="object" name="action_opening" string="Opening Inspection" groups="gt_rental_availability_turnaround.group_manager" invisible="not enrolled or task_id or readiness != 'unverified'"/>
+                            <button type="object" name="action_reconcile" string="Recheck Stock" groups="gt_rental_availability_turnaround.group_manager" invisible="not enrolled"/>
+                            <field name="consistent"/><field name="discrepancy"/><field name="hold_reason" invisible="not hold_reason"/>
+                            <field name="allocation_id"/><field name="customer_id"/><field name="task_id"/>
+                            <field name="last_pickup_at"/><field name="last_return_at"/><field name="last_ready_at"/>
                             <field name="rule_id"/>
                             <field name="override_enabled"/>
                             <field name="override_minutes" invisible="not override_enabled"/>

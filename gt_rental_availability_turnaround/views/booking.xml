@@ -33,9 +33,15 @@
                     <button name="action_confirm" type="object" string="Confirm booking" class="btn-primary" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
                     <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel booking" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
                     <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel reservation" invisible="state != 'confirmed'" groups="gt_rental_availability_turnaround.group_manager"/>
+                    <button name="action_pickup" string="Pickup Equipment" type="object" class="btn-primary" invisible="state != 'confirmed'" groups="stock.group_stock_user,!gt_rental_availability_turnaround.group_technician"/>
+                    <button name="%(action_operation)d" type="action" string="Return Equipment" context="{'default_mode':'return','default_booking_id':id,'default_company_id':company_id}" groups="stock.group_stock_user,!gt_rental_availability_turnaround.group_technician" invisible="state not in ('rent','partial')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
+                    <div class="oe_button_box" name="button_box" invisible="state in ('draft','cancelled','confirmed')">
+                        <button name="action_transfers" type="object" string="Transfers" icon="fa-truck" class="oe_stat_button" groups="stock.group_stock_user"/>
+                        <button name="action_tasks" type="object" string="Preparation" icon="fa-tasks" class="oe_stat_button"/>
+                    </div>
                     <h1><field name="name"/></h1>
                     <group>
                         <group string="Booking">
@@ -55,6 +61,15 @@
                                 </list>
                             </field>
                             <group><field name="acknowledged" readonly="state != 'draft'"/></group>
+                        </page>
+                        <page string="Operations" invisible="state == 'draft'">
+                            <field name="line_ids" readonly="1"><list>
+                                <field name="equipment_id"/><field name="execution" widget="badge"/>
+                                <field name="picked_at"/><field name="picked_by"/><field name="returned_at"/><field name="returned_by"/>
+                                <field name="condition"/><field name="return_notes"/><field name="late_minutes"/><field name="rental_minutes"/>
+                                <field name="task_id"/><field name="actual_estimate"/><field name="ready_at"/>
+                            </list></field>
+                            <field name="event_ids" readonly="1"><list><field name="at"/><field name="kind"/><field name="actor_id"/><field name="equipment_id"/><field name="previous"/><field name="current"/><field name="reason"/><field name="movement_id" groups="stock.group_stock_user"/></list></field>
                         </page>
                         <page string="Notes and history"><field name="notes"/><group><field name="confirmed_by"/><field name="confirmed_at"/><field name="cancelled_by"/><field name="cancelled_at"/><field name="cancellation_reason"/></group></page>
                     </notebook>

@@ -1,0 +1,135 @@
+<odoo>
+    <record id="view_operation" model="ir.ui.view">
+        <field name="name">gt.rental.operation</field>
+        <field name="model">gt.rental.operation</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="mode" readonly="1" force_save="1"/>
+                    <field name="company_id" invisible="1"/>
+                    <group invisible="mode != 'return'">
+                        <field name="booking_id" readonly="1" force_save="1"/><field name="customer_id"/><field name="return_at"/>
+                        <field name="condition" required="mode == 'return'"/>
+                    </group>
+                    <field name="line_ids" invisible="mode != 'return'" domain="[('booking_id','=',booking_id),('picked_at','!=',False),('returned_at','=',False)]" options="{'no_create':True}">
+                        <list create="0"><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="picked_at"/><field name="return_at"/></list>
+                    </field>
+                    <field name="task_id" readonly="1" force_save="1" invisible="not task_id"/>
+                    <field name="technician_id" invisible="mode != 'assign'" required="mode == 'assign'"/>
+                    <field name="check_id" invisible="not check_id" readonly="1" force_save="1"/>
+                    <field name="result" invisible="mode != 'result'" required="mode == 'result'"/>
+                    <field name="evidence" invisible="mode != 'result'"/>
+                    <field name="notes" invisible="mode == 'assign'" placeholder="Condition, corrective action or justification for early approval"/>
+                </group>
+                <footer><button type="object" name="action_apply" string="Apply" class="btn-primary"/><button special="cancel" string="Cancel"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_operation" model="ir.actions.act_window">
+        <field name="name">Rental operation</field><field name="res_model">gt.rental.operation</field>
+        <field name="view_mode">form</field><field name="target">new</field>
+    </record>
+    <record id="view_task_list" model="ir.ui.view">
+        <field name="name">gt.rental.task_list</field>
+        <field name="model">gt.rental.turnaround</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'hold'"><field name="name"/><field name="equipment_id"/><field name="serial"/><field name="booking_id"/><field name="estimate"/><field name="technician_id"/><field name="progress"/><field name="state" widget="badge"/></list>
+        </field>
+    </record>
+    <record id="view_task_search" model="ir.ui.view">
+        <field name="name">gt.rental.task_search</field>
+        <field name="model">gt.rental.turnaround</field>
+        <field name="arch" type="xml">
+            <search><field name="name"/><field name="equipment_id"/><field name="booking_id"/><field name="technician_id"/><field name="serial"/>
+                <filter name="mine" string="Assigned to me" domain="[('technician_id','=',uid)]"/>
+                <separator/><filter name="open" string="Open" domain="[('state','!=','done')]"/>
+                <filter name="hold" string="On Hold" domain="[('state','=','hold')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="view_task_form" model="ir.ui.view">
+        <field name="name">gt.rental.task_form</field>
+        <field name="model">gt.rental.turnaround</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <header>
+                    <button name="action_start" type="object" string="Start Preparation" class="btn-primary" invisible="state != 'pending'" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager"/>
+                    <button name="action_submit" type="object" string="Submit for Verification" class="btn-primary" invisible="state != 'work'" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager"/>
+                    <button name="%(action_operation)d" type="action" string="Assign" context="{'default_mode':'assign','default_task_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_manager" invisible="state in ('done','verify')"/>
+                    <button name="%(action_operation)d" type="action" string="Report Failure" context="{'default_mode':'fail','default_task_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager" invisible="state in ('done','hold')"/>
+                    <button name="%(action_operation)d" type="action" string="Authorize Reinspection" context="{'default_mode':'correct','default_task_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_manager" invisible="state != 'hold'"/>
+                    <button name="%(action_operation)d" type="action" string="Approve Readiness" context="{'default_mode':'approve','default_task_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_manager" invisible="state != 'verify'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <h1><field name="name"/></h1>
+                    <group><group><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="company_id"/><field name="warehouse_id"/><field name="technician_id"/><field name="source"/><field name="booking_id"/></group>
+                        <group><field name="returned_at"/><field name="minutes"/><field name="estimate"/><field name="started_at"/><field name="submitted_at"/><field name="approved_at"/><field name="progress"/><field name="outcome"/></group>
+                    </group>
+                    <group><field name="instructions"/><field name="notes"/><field name="hold_reason" invisible="not hold_reason"/></group>
+                    <notebook>
+                        <page string="Inspection">
+                            <field name="attempt"/>
+                            <field name="check_ids"><list>
+                                <field name="attempt"/><field name="label"/><field name="instructions"/><field name="mandatory"/><field name="result_type"/><field name="result"/><field name="notes"/><field name="technician_id"/><field name="at"/><field name="evidence"/><field name="company_id"/>
+                                <button name="%(action_operation)d" type="action" string="Record Result" context="{'default_mode':'result','default_check_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager" invisible="parent.state != 'work' or attempt != parent.attempt or result != 'new'"/>
+                            </list></field>
+                        </page>
+                        <page string="Evidence"><group><field name="submitted_by"/><field name="approved_by"/><group groups="stock.group_stock_user"><field name="return_picking_id"/><field name="release_ml_id"/></group></group><field name="event_ids" readonly="1"><list><field name="at"/><field name="kind"/><field name="actor_id"/><field name="equipment_id"/><field name="previous"/><field name="current"/><field name="reason"/><field name="movement_id" groups="stock.group_stock_user"/></list></field></page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <menuitem id="menu_ops" name="Operations" parent="menu_root" sequence="3"/>
+    <menuitem id="menu_tasks" name="Turnaround" parent="menu_root" sequence="4"/>
+    <record id="action_dispatch" model="ir.actions.act_window">
+        <field name="name">Equipment Pickup</field><field name="res_model">gt.rental.booking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','in',["confirmed"])]</field>
+        <field name="help" type="html"><p>No matching bookings.</p></field>
+    </record>
+    <menuitem id="menu_op_dispatch" parent="menu_ops" action="action_dispatch"/>
+    <record id="action_out" model="ir.actions.act_window">
+        <field name="name">Outstanding Returns</field><field name="res_model">gt.rental.booking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','in',["rent","partial"])]</field>
+        <field name="help" type="html"><p>No matching bookings.</p></field>
+    </record>
+    <menuitem id="menu_op_out" parent="menu_ops" action="action_out"/>
+    <record id="action_returned" model="ir.actions.act_window">
+        <field name="name">Returned Equipment</field><field name="res_model">gt.rental.booking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','in',["returned"])]</field>
+        <field name="help" type="html"><p>No matching bookings.</p></field>
+    </record>
+    <menuitem id="menu_op_returned" parent="menu_ops" action="action_returned"/>
+    <record id="action_tasks" model="ir.actions.act_window">
+        <field name="name">All Preparation Tasks</field><field name="res_model">gt.rental.turnaround</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[]</field>
+        <field name="help" type="html"><p>No matching preparation tasks.</p></field>
+    </record>
+    <menuitem id="menu_op_tasks" parent="menu_tasks" action="action_tasks"/>
+    <record id="action_mine" model="ir.actions.act_window">
+        <field name="name">My Preparation Tasks</field><field name="res_model">gt.rental.turnaround</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('technician_id','=',uid),('state','!=','done')]</field>
+        <field name="help" type="html"><p>No matching preparation tasks.</p></field>
+    </record>
+    <menuitem id="menu_op_mine" parent="menu_tasks" action="action_mine"/>
+    <record id="action_verify" model="ir.actions.act_window">
+        <field name="name">Awaiting Verification</field><field name="res_model">gt.rental.turnaround</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','in',["verify"])]</field>
+        <field name="help" type="html"><p>No matching preparation tasks.</p></field>
+    </record>
+    <menuitem id="menu_op_verify" parent="menu_tasks" action="action_verify"/>
+    <record id="action_holds" model="ir.actions.act_window">
+        <field name="name">Equipment On Hold</field><field name="res_model">gt.rental.turnaround</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','in',["hold"])]</field>
+        <field name="help" type="html"><p>No matching preparation tasks.</p></field>
+    </record>
+    <menuitem id="menu_op_holds" parent="menu_tasks" action="action_holds"/>
+</odoo>

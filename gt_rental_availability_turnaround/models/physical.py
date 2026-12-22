@@ -85,7 +85,7 @@ class Picking(models.Model):
     def write(self, vals):
         if set(vals) & {"move_ids", "move_line_ids", "location_id", "location_dest_id", "picking_type_id",
                         "date_done", "state", "company_id", "origin"}:
-            if managed(self.sudo().filtered(lambda p: p.state == "done").move_line_ids.lot_id):
+            if not _leg.get() and managed(self.sudo().filtered(lambda p: p.state == "done").move_line_ids.lot_id):
                 raise ValidationError(_("Completed rental transfers are protected."))
         return super().write(vals)
 

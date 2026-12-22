@@ -18,7 +18,9 @@ class Booking(models.Model):
     user_id = fields.Many2one("res.users", required=True, default=lambda s: s.env.user, check_company=True)
     pickup_at = fields.Datetime("Requested pickup", required=True, tracking=True, index=True)
     return_at = fields.Datetime("Scheduled return", required=True, tracking=True, index=True)
-    state = fields.Selection([("draft", "Draft"), ("confirmed", "Confirmed"), ("cancelled", "Cancelled")],
+    state = fields.Selection([("draft", "Draft"), ("confirmed", "Confirmed"),
+                              ("rent", "On Rent"), ("partial", "Partially Returned"),
+                              ("returned", "Returned"), ("completed", "Completed"), ("cancelled", "Cancelled")],
                              default="draft", required=True, readonly=True, copy=False, index=True, tracking=True)
     line_ids = fields.One2many("gt.rental.booking.line", "booking_id", copy=True)
     sale_id = fields.Many2one("sale.order", "Sales order", ondelete="restrict", check_company=True, index=True,
@@ -196,7 +198,7 @@ class Allocation(models.Model):
     state = fields.Selection(related="booking_id.state")
     equipment_id = fields.Many2one("gt.rental.equipment", required=True, index=True, ondelete="restrict")
     product_id = fields.Many2one(related="equipment_id.product_id")
-    serial = fields.Char(related="equipment_id.lot_id.name")
+    serial = fields.Char(related="equipment_id.lot_id.name", compute_sudo=True)
     sequence = fields.Integer(default=10)
     snapshot = fields.Json(readonly=True, copy=False)
     blocked_start = fields.Datetime(readonly=True, copy=False, index=True)

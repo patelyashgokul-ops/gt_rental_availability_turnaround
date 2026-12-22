@@ -51,6 +51,7 @@ class Opening(models.Model):
             super(Equipment, units).write(dict(enrolled=True, enrolled_by=self.env.uid,
                                              enrolled_at=fields.Datetime.now()))
             for unit in units:
+                unit._event("enrolled", False, "unverified")
                 unit.message_post(body=_("Opening stock verified for %s. Inspection still required.", unit.reference))
         return True
 
@@ -67,7 +68,7 @@ class Planning(models.AbstractModel):
         except OverflowError:
             raise ValidationError(_("Preparation end exceeds the supported date range.")) from None
 
-    def _positions(self, units):
+    def _positions(self, units, expected=None, operational=False):
         units.check_access("read")
         # Inspect all locations including archived ones. Return only a boolean per authorized unit.
         assets = units.sudo().with_context(active_test=False)
@@ -79,7 +80,7 @@ class Planning(models.AbstractModel):
             except ValidationError:
                 continue
             if config.warehouse_id.active and config.company_id == config.warehouse_id.company_id:
-                ready[config.warehouse_id.id] = config.ready_id
+                ready[config.warehouse_id.id] = config
         positions = defaultdict(list)
         for q in assets.env["stock.quant"].search([
                 ("lot_id", "in", assets.lot_id.ids), "|", ("quantity", "!=", 0), ("reserved_quantity", "!=", 0)]):
@@ -88,7 +89,15 @@ class Planning(models.AbstractModel):
         result = {}
         for e in assets:
             rows = positions[e.lot_id.id]
-            result[e.id] = (len(rows) == 1 and rows[0].location_id == ready.get(e.warehouse_id.id)
+            config = ready.get(e.warehouse_id.id)
+            location = expected or (config and config.ready_id)
+            if config and operational:
+                if e.readiness == "rent":
+                    location = config.custody_id
+                elif e.allocation_id:
+                    location = config.preparation_id
+            result[e.id] = (bool(config) and len(rows) == 1 and rows[0].location_id == location
+                            and not rows[0].package_id
                             and rows[0].quantity == 1 and not rows[0].reserved_quantity
                             and not rows[0].owner_id and rows[0].product_id == e.product_id
                             and e.company_id == e.lot_id.company_id == e.warehouse_id.company_id
@@ -119,17 +128,37 @@ class Planning(models.AbstractModel):
             grouped[row.equipment_id.id].append(row)
         return grouped
 
+    def _operational(self, unit, now, physical):
+        line, task = unit.allocation_id, unit.task_id
+        estimate = task.estimate or line.blocked_end
+        unknown = False
+        if unit.discrepancy or not physical:
+            unknown = "stock"
+        elif unit.hold_reason or unit.readiness == "hold":
+            unknown = "hold"
+        elif unit.readiness == "rent" and (not line or line.return_at <= now):
+            unknown = "overdue"
+        elif task and task.estimate <= now:
+            unknown = "inspection"
+        elif unit.readiness == "turnaround" and not task:
+            unknown = "missing_task"
+        return dict(equipment=unit.id, custody=unit.readiness, scheduled=line.return_at,
+                    actual_return=line.returned_at or unit.last_return_at, estimate=estimate,
+                    actual_ready=unit.last_ready_at, hold=unit.hold_reason, unknown=unknown,
+                    allocation=line.id, task=task.id)
+
     def _evaluate(self, units, start, stop):
         self._end(start, stop)
         units.check_access("read")
         now = fields.Datetime.now()
-        positions = self._positions(units)
+        positions = self._positions(units, operational=True)
         policies = {e.id: self._policy(e) for e in units.sudo()}
         ends = {key: self._end(start, stop, p["minutes"]) for key, p in policies.items()}
         conflicts = self._conflicts(units, start, max(ends.values(), default=stop), now)
         results = {}
         for e in units:
             policy, end = policies[e.id], ends[e.id]
+            info = self._operational(e, now, positions[e.id])
             rows = conflicts[e.id]
             conflict = next((r for r in rows if r.blocked_start < end and start < r.blocked_end), None)
             if not e.active or e.readiness == "retired":
@@ -140,21 +169,23 @@ class Planning(models.AbstractModel):
                 code, reason = "EQUIPMENT_NOT_ENROLLED", _("Opening enrollment required.")
             elif not policy["valid"]:
                 code, reason = "INVALID_CONFIGURATION", _("Configure an active policy and checklist.")
-            elif (not positions[e.id] or e.readiness not in ("unverified", "ready")
+            elif (info["unknown"]
                   or any(r.return_at <= now for r in rows)):
                 code, reason = "PHYSICAL_STATUS_UNKNOWN", _("Verify custody, stock and outstanding returns.")
+            elif info["estimate"] and start < info["estimate"]:
+                code, reason = "TURNAROUND_CONFLICT", _("Current custody or preparation overlaps the request.")
             elif conflict:
                 if conflict.return_at <= start or stop <= conflict.blocked_start:
                     code, reason = "TURNAROUND_CONFLICT", _("Preparation overlaps another reservation.")
                 else:
                     code, reason = "RESERVATION_CONFLICT", _("Rental overlaps another reservation.")
-            elif e.readiness == "unverified":
-                code, reason = "CONDITIONAL", _("Opening stock verified. Readiness required before dispatch.")
+            elif e.readiness != "ready":
+                code, reason = "CONDITIONAL", _("Readiness approval required before dispatch.")
             else:
                 code, reason = "AVAILABLE", _("Available for planning.")
             visible = (conflict and conflict.booking_id.with_env(self.env).has_access("read")
                        and conflict.with_env(self.env).has_access("read"))
-            results[e.id] = dict(reference=e.reference, start=start, stop=stop, end=end, policy=policy,
+            results[e.id] = dict(operational=info, reference=e.reference, start=start, stop=stop, end=end, policy=policy,
                                  code=code, reason=reason, booking=conflict.booking_id.id if visible else False,
                                  conflict_start=conflict.blocked_start if visible else False,
                                  conflict_end=conflict.blocked_end if visible else False)

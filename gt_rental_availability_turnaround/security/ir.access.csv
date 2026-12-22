@@ -25,3 +25,11 @@ access_result,Rental result,gt.rental.result,group_user,crud,
 scope_result,Rental scope result,gt.rental.result,,crud,"[('company_id','in',company_ids)]"
 access_cancel,Rental cancel,gt.rental.cancel,group_user,crud,
 scope_cancel,Rental scope cancel,gt.rental.cancel,,crud,"[('company_id','in',company_ids)]"
+access_turnaround,Read turnaround,gt.rental.turnaround,group_user,r,
+scope_turnaround,Scope turnaround,gt.rental.turnaround,,crud,"[('company_id','in',company_ids)]"
+access_checklist_line,Read checklist.line,gt.rental.checklist.line,group_user,r,
+scope_checklist_line,Scope checklist.line,gt.rental.checklist.line,,crud,"[('company_id','in',company_ids)]"
+access_event,Read event,gt.rental.event,group_user,r,
+scope_event,Scope event,gt.rental.event,,crud,"[('company_id','in',company_ids)]"
+access_operation,Read operation,gt.rental.operation,group_user,crud,
+scope_operation,Scope operation,gt.rental.operation,,crud,"[('company_id','in',company_ids)]"

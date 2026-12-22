@@ -73,8 +73,8 @@ class Unit(models.Model):
     def _event(self, kind, before, after, line=None, task=None, movement=None, reason=False):
         line = line or (task and task.line_id)
         clean(self.env["gt.rental.event"]).sudo().create(dict(
-            company_id=self.company_id.id, equipment_id=self.id, booking_id=line and line.booking_id.id,
-            line_id=line and line.id, task_id=task and task.id, kind=kind, actor_id=self.env.uid,
+            company_id=self.company_id.id, equipment_id=self.id, booking_id=line.booking_id.id if line else False,
+            line_id=line.id if line else False, task_id=task.id if task else False, kind=kind, actor_id=self.env.uid,
             at=fields.Datetime.now(), previous=before, current=after, reason=reason,
             movement_id=movement and movement.id))
 
@@ -83,7 +83,7 @@ class Unit(models.Model):
         if not config or config.company_id != self.company_id or not self.warehouse_id.active:
             raise ValidationError(_("Check rental warehouse configuration."))
         config._validate_locations()
-        return config.with_env(self.env.sudo())
+        return config
 
     def _require_stock(self, location):
         if not self.env["gt.rental.planning"]._positions(self, expected=location)[self.id]:
@@ -131,10 +131,10 @@ class Execution(models.Model):
     returned_by = fields.Many2one("res.users", readonly=True, copy=False)
     pickup_ml_id = fields.Many2one("stock.move.line", readonly=True, copy=False, ondelete="restrict")
     return_ml_id = fields.Many2one("stock.move.line", readonly=True, copy=False, ondelete="restrict")
-    pickup_move_id = fields.Many2one(related="pickup_ml_id.move_id")
-    return_move_id = fields.Many2one(related="return_ml_id.move_id")
-    pickup_picking_id = fields.Many2one(related="pickup_ml_id.picking_id")
-    return_picking_id = fields.Many2one(related="return_ml_id.picking_id")
+    pickup_move_id = fields.Many2one(string="Pickup move", related="pickup_ml_id.move_id")
+    return_move_id = fields.Many2one(string="Return move", related="return_ml_id.move_id")
+    pickup_picking_id = fields.Many2one(string="Pickup picking", related="pickup_ml_id.picking_id")
+    return_picking_id = fields.Many2one(string="Return picking", related="return_ml_id.picking_id")
     condition = fields.Selection(CONDITION, readonly=True, copy=False)
     return_notes = fields.Text(readonly=True, copy=False)
     late_minutes = fields.Float(compute="_duration", store=True)
@@ -254,7 +254,7 @@ class Task(models.Model):
     line_id = fields.Many2one("gt.rental.booking.line", ondelete="restrict")
     booking_id = fields.Many2one(related="line_id.booking_id", store=True)
     returned_at = fields.Datetime(related="line_id.returned_at")
-    return_picking_id = fields.Many2one(related="line_id.return_picking_id")
+    return_picking_id = fields.Many2one(string="Return picking", related="line_id.return_picking_id")
     technician_id = fields.Many2one("res.users", ondelete="restrict")
     policy = fields.Json(required=True)
     requirements = fields.Json()
@@ -304,7 +304,7 @@ class Task(models.Model):
         items.extend(i for i in live["items"] if i["mandatory"] and i not in policy["items"])
         base = line.returned_at if line else fields.Datetime.now()
         t = clean(self).sudo().create(dict(name="TA-" + uuid4().hex[:12].upper(), equipment_id=unit.id,
-            source="return" if line else "opening", line_id=line and line.id, policy=policy,
+            source="return" if line else "opening", line_id=line.id if line else False, policy=policy,
             requirements=items, minutes=policy["minutes"], instructions=policy["instructions"],
             base_at=base, estimate=base + timedelta(minutes=policy["minutes"]),
             notes=line and line.return_notes)).with_env(self.env)
@@ -477,4 +477,46 @@ class Event(models.Model):
     current = fields.Char()
     reason = fields.Text()
     movement_id = fields.Many2one("stock.move.line", ondelete="restrict")
+
+
+class Operation(models.TransientModel):
+    _name = "gt.rental.operation"
+    _description = "Rental operation"
+
+    mode = fields.Selection([(v, v.title()) for v in ("return", "approve", "fail", "correct", "assign", "result")],
+                            required=True)
+    company_id = fields.Many2one("res.company", required=True, default=lambda s: s.env.company)
+    booking_id = fields.Many2one("gt.rental.booking")
+    customer_id = fields.Many2one(related="booking_id.partner_id")
+    return_at = fields.Datetime(related="booking_id.return_at")
+    line_ids = fields.Many2many("gt.rental.booking.line")
+    condition = fields.Selection(CONDITION)
+    task_id = fields.Many2one("gt.rental.turnaround")
+    check_id = fields.Many2one("gt.rental.checklist.line")
+    technician_id = fields.Many2one("res.users")
+    result = fields.Selection([("pass", "Passed"), ("fail", "Failed"), ("na", "Not applicable")])
+    notes = fields.Text()
+    evidence = fields.Binary(attachment=False)
+
+    def action_apply(self):
+        self.ensure_one()
+        self.check_access("read")
+        record = self.booking_id if self.mode == "return" else self.check_id if self.mode == "result" else self.task_id
+        record.check_access("read")
+        if not record or record.company_id != self.company_id:
+            raise ValidationError(_("Select a matching record and company."))
+        if self.mode == "return":
+            record.action_return(self.line_ids.ids, self.condition, self.notes)
+        elif self.mode == "result":
+            record.action_result(self.result, self.notes, self.evidence)
+        elif self.mode == "assign":
+            record.action_assign(self.technician_id.id)
+        elif self.mode == "approve":
+            record.action_approve(self.notes)
+        elif self.mode == "fail":
+            record.action_fail(self.notes)
+        elif self.mode == "correct":
+            record.action_correct(self.notes)
+        return {"type": "ir.actions.act_window_close"}
+
 

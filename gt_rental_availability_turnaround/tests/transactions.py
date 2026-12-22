@@ -1,4 +1,4 @@
-"""Run from Odoo shell only on a fresh, disposable gt155_p02 database."""
+"""Run from Odoo shell only on a fresh, disposable gt155_p02 or gt155_p03 database."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
@@ -14,7 +14,7 @@ MODULE = "gt_rental_availability_turnaround."
 
 
 def run(env, resume=False):
-    assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
     if resume:
         assert env["gt.rental.equipment"].search_count([]) == 2
         return races(env)
@@ -33,7 +33,7 @@ def run(env, resume=False):
 
 
 def races(env, benchmark_only=False, repeat=False):
-    assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
     company = env.company
     warehouse = env["gt.rental.warehouse"].search([]).warehouse_id
     ready = env["gt.rental.warehouse"].search([]).ready_id
@@ -122,6 +122,8 @@ def races(env, benchmark_only=False, repeat=False):
         print("RACES PASSED", flush=True)
     env.cr.commit()
     env.invalidate_all()
+    if env.cr.dbname.startswith("gt155_p03"):
+        return
     if repeat:
         return measure(env, base)
     assert len(ids) == 2
@@ -130,7 +132,7 @@ def races(env, benchmark_only=False, repeat=False):
 
 
 def benchmark(env, ids, data, base):
-    assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
     # Synthetic completed history for read load only. Never create overdue live reservations.
     start = perf_counter()
     env.flush_all()
