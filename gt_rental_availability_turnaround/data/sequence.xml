@@ -1,0 +1,8 @@
+<odoo noupdate="1">
+    <record id="sequence_equipment" model="ir.sequence">
+        <field name="name">Rental equipment</field>
+        <field name="code">gt.rental.equipment</field>
+        <field name="company_id" eval="False"/>
+        <field name="padding">6</field>
+    </record>
+</odoo>
