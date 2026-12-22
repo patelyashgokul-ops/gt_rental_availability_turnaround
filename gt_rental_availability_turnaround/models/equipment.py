@@ -77,19 +77,21 @@ class Equipment(models.Model):
                 raise ValidationError(_("Serial and warehouse must belong to the equipment company."))
 
     def _resolve_policy(self):
-        """Resolve live configuration. Future transactions must snapshot it at confirmation."""
+        """Return live settings. Future operations must snapshot them."""
         self.ensure_one()
-        if self.id:
-            self.check_access("read")
-        rules = self.env["gt.rental.turnaround.rule"].search([
-            ("company_id", "=", self.company_id.id), ("active", "=", True),
-            ("product_id", "in", [self.product_id.id, False]),
-        ])
-        rule = rules.filtered("product_id") or rules
-        minutes = self.override_minutes if self.override_enabled else (rule.minutes or 0)
-        return rule, minutes
+        self.check_access("read")
+        return self.rule_id, self.effective_minutes
 
     @api.depends("company_id", "product_id", "override_enabled", "override_minutes")
     def _compute_policy(self):
+        Rule = self.env["gt.rental.turnaround.rule"]
+        rules = Rule.search([
+            ("company_id", "in", self.company_id.ids), ("active", "=", True),
+            ("product_id", "in", self.product_id.ids + [False]),
+        ])
+        by_scope = {(r.company_id.id, r.product_id.id): r for r in rules}
         for rec in self:
-            rec.rule_id, rec.effective_minutes = rec._resolve_policy()
+            company = rec.company_id.id
+            rule = by_scope.get((company, rec.product_id.id)) or by_scope.get((company, False), Rule)
+            rec.rule_id = rule
+            rec.effective_minutes = rec.override_minutes if rec.override_enabled else (rule.minutes or 0)

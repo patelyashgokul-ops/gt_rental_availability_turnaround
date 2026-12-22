@@ -187,3 +187,33 @@ class TestFoundation(RentalCase):
         self.assertEqual(picking.state, "done")
         self.assertFalse(self.Equipment.search([("product_id", "=", product.id)]))
 
+
+    def test_10_batch_policy(self):
+        other = self.Equipment.create(dict(self.values, company_id=self.b.id,
+                                           lot_id=self.foreign.id, warehouse_id=self.wb.id))
+        local = self.Equipment.create(self.values)
+        self.assertEqual((local | other).mapped("effective_minutes"), [120, 0])
+        self.assertFalse(other.rule_id)
+        rule = self.Rule.create(dict(company_id=self.b.id, name="B default", minutes=33))
+        self.assertEqual(other.effective_minutes, 33)
+        rule.unlink()
+        self.assertEqual(other.effective_minutes, 0)
+
+    def test_25_serial_scope(self):
+        lots = self.as_role(self.serial, self.manager)
+        lots.check_access("read")
+        with self.assertRaises(AccessError):
+            lots.check_access("write")
+        with self.assertRaises(AccessError):
+            self.as_role(self.foreign, self.manager).check_access("read")
+
+    def test_27_related_isolation(self):
+        foreign = self.Template.create(dict(company_id=self.b.id, name="Private"))
+        item = self.env["gt.rental.checklist.item"].create(dict(
+            company_id=self.b.id, template_id=foreign.id, name="Private item"))
+        rule = self.Rule.create(dict(company_id=self.b.id, name="Private", minutes=5))
+        for rec in (foreign, item, rule):
+            restricted = self.as_role(rec, self.manager)
+            self.assertFalse(restricted.search([("id", "=", rec.id)]))
+            with self.assertRaises(AccessError):
+                restricted.read(["name"])
