@@ -159,7 +159,18 @@ class TestFoundation(RentalCase):
         unit.write(self.override)
         self.env.flush_all()
         self.cr.flush()
-        self.assertIn("override_minutes", unit.message_ids.tracking_value_ids.field_id.mapped("name"))
+        bodies = " ".join(unit.message_ids.filtered(lambda m: m.message_type == "tracking").mapped("body"))
+        self.assertIn("Override (minutes)", bodies)
+        self.assertIn("35", bodies)
+
+    def test_09_reverse_identity(self):
+        unit = self.Equipment.create(self.values)
+        unit.active = False
+        with self.assertRaises(ValidationError):
+            self.serial.name = "Renamed"
+        with self.assertRaises(UserError):
+            self.projector.product_tmpl_id.tracking = "lot"
+        self.other.name = "Unmanaged"
 
     def test_35_sale_and_inventory(self):
         if "sale.order" not in self.env or "picking_ids" not in self.env["sale.order"]._fields:
@@ -175,3 +186,4 @@ class TestFoundation(RentalCase):
         picking.button_validate()
         self.assertEqual(picking.state, "done")
         self.assertFalse(self.Equipment.search([("product_id", "=", product.id)]))
+
