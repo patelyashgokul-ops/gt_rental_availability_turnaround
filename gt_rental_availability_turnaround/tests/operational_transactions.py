@@ -118,11 +118,13 @@ def run(env):
     race("87/89",single,[(B._name,single.id,"action_return",(single.line_ids.ids,"good"))]*2,
          [("returned",2,1,1,0)])
     draft = booking(units[3], False)
+    draft.pickup_at = now+timedelta(minutes=75)
     race(92,draft,[(B._name,draft.id,"action_confirm",()),
                    (T._name,units[3].task_id.id,"action_fail",("Failed inspection",))],
          [("draft",0,0,0,0),("confirmed",0,0,0,0)])
     assert units[3].readiness == "hold"
-    booking(units[:2])
+    next_booking = booking(units[:2])
+    print("Confirmed again after release",next_booking.name,flush=True)
     env.cr.commit()
     print("OPERATIONAL RACES PASSED", flush=True)
 
