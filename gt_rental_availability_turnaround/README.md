@@ -28,7 +28,7 @@ Odoo 20 combines ACLs and record restrictions in security/ir.access.csv. Each re
 Run from the addon root in PowerShell with the discovered project layout. Choose a fresh isolated database name matching gt155_p01 followed by digits. The runner uses the project virtual environment and Odoo configuration. Never point it at business data.
 
 ```powershell
-.test/run.ps1 gt155_p0199 -i sale_stock --without-demo=all --no-http
+.test/run.ps1 gt155_p0199 -i sale_stock --without-demo=True --no-http
 .test/run.ps1 gt155_p0199 -i gt_rental_availability_turnaround --test-tags=/gt_rental_availability_turnaround
 .test/run.ps1 gt155_p0199 -u gt_rental_availability_turnaround --test-tags=/gt_rental_availability_turnaround
 ```
