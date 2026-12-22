@@ -45,7 +45,7 @@ def transfer(unit, src, dst, origin):
     clean = unit.with_context({"allowed_company_ids": unit.company_id.ids})
     route = dict(location_id=src.id, location_dest_id=dst.id, company_id=unit.company_id.id,
                  picking_type_id=op.id, origin=origin)
-    picking = clean.env["stock.picking"].create(route)
+    picking = clean.env["stock.picking"].create(dict(route))
     move = clean.env["stock.move"].create(dict(route, picking_id=picking.id, product_id=unit.product_id.id,
                                                product_uom_qty=1, uom_id=unit.product_id.uom_id.id))
     token = _leg.set((move.id, unit.id, src.id, dst.id))
@@ -119,4 +119,5 @@ class MoveLine(models.Model):
             if done and managed(done.lot_id | self.env["stock.lot"].browse(vals.get("lot_id") or [])):
                 raise ValidationError(_("Completed rental serial evidence is immutable."))
         return super().write(vals)
+
 

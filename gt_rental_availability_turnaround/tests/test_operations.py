@@ -188,5 +188,58 @@ class TestOperations(RentalCase):
         self.reject(t.event_ids.unlink)
         self.reject(t.event_ids.write, {"reason":"edit"})
         self.reject(self.as_role(t.check_ids,self.outsider).read, ["evidence"])
-        self.assertFalse(t.with_context(allowed_company_ids=self.b.ids).with_user(self.user).has_access("read"))
+        self.reject(t.with_context(allowed_company_ids=self.b.ids).with_user(self.user).read, ["state"])
+
+
+    def test_18_20_62_78_82_stock_protection(self):
+        task = self.submit(self.start(self.unit))
+        m = self.env["stock.move"].create(dict(product_id=self.projector.id, product_uom_qty=1,
+            uom_id=self.projector.uom_id.id, location_id=self.ready.id, location_dest_id=self.custody.id,
+            company_id=self.a.id, origin="Fake rental"))
+        m._action_confirm()
+        m._do_unreserve()
+        self.assertEqual(m._update_reserved_quantity(1,self.ready,lot_id=self.serial),1)
+        self.reject(task.action_approve, "Ready early")
+        self.unit.action_reconcile()
+        self.assertTrue(self.unit.discrepancy)
+        m.picked = True
+        self.reject(m.with_context(rental=True, bypass=True)._action_done)
+        m.picked = False
+        m._do_unreserve()
+        self.unit.action_reconcile()
+        self.assertFalse(self.unit.discrepancy)
+        task.action_approve("Checked after correction")
+        b = self.book()
+        b.action_pickup()
+        self.reject(b.line_ids.pickup_ml_id.write, {"quantity":0})
+        self.reject(b.line_ids.pickup_move_id.write, {"product_uom_qty":0})
+        self.reject(b.line_ids.pickup_picking_id.write, {"origin":"Fake"})
+
+    def test_37_39_40_47_67_boundaries(self):
+        self.unit.write({"override_enabled":True,"override_minutes":0})
+        self.ready_units()
+        b = self.book()
+        b.action_pickup()
+        for delta in (0, 1500.5, 2880):
+            with self.subTest(delta=delta), self.cr.savepoint() as sp:
+                with patch.object(fields.Datetime, "now", return_value=b.return_at+timedelta(minutes=delta)):
+                    b.with_context(tz="America/New_York").action_return(b.line_ids.ids,"good")
+                    self.assertEqual(b.line_ids.late_minutes,delta)
+                    task = b.line_ids.task_id
+                    self.assertEqual(task.estimate, b.line_ids.returned_at)
+                    tech = self.as_role(task,self.technician)
+                    tech.action_start()
+                    self.reject(tech.action_submit)
+                    self.assertEqual(self.unit.readiness, "turnaround")
+                sp.rollback()
+
+    def test_107_113_views(self):
+        for role, allowed in [(self.manager,True),(self.technician,False),(self.user,False)]:
+            task = self.as_role(self.env["gt.rental.turnaround"],role)
+            arch = task.get_view(view_type="form")["arch"]
+            self.assertEqual("Approve Readiness" in arch, allowed)
+            self.assertEqual("action_start" in arch, role != self.user)
+        for key in ("mine","holds","verify","out","dispatch"):
+            self.assertTrue(self.env.ref(MODULE+".action_"+key).domain)
+
 

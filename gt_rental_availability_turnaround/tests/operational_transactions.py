@@ -29,6 +29,9 @@ def run(env):
         e = E.create(dict(name=lot.name, warehouse_id=config.warehouse_id.id, product_id=product.id, lot_id=lot.id))
         env["stock.quant"]._update_available_quantity(product, config.ready_id, 1, lot_id=lot)
         e.action_enroll()
+        if i == 2:
+            units |= e
+            continue
         e.action_opening()
         e.task_id.action_start()
         if i != 3:
@@ -104,9 +107,10 @@ def run(env):
     race(90,b,[approval]*2,[("returned",5,2,2,1)])
     b.line_ids[1].task_id.action_approve("All tests passed")
     assert b.state == "completed"
-    single = booking(units[2], False)
-    single.pickup_at = now + timedelta(minutes=70)
-    single.action_confirm()
+    single = booking(units[2])
+    units[2].action_opening()
+    units[2].task_id.action_start()
+    units[2].task_id.action_submit()
     race(91,single,[(T._name,units[2].task_id.id,"action_approve",("Opening checks passed",)),
                     (B._name,single.id,"action_pickup",())],[("confirmed",0,0,0,0),("rent",1,0,0,0)])
     if single.state == "confirmed":
@@ -121,4 +125,5 @@ def run(env):
     booking(units[:2])
     env.cr.commit()
     print("OPERATIONAL RACES PASSED", flush=True)
+
 
