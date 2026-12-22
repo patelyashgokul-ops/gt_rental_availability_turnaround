@@ -100,9 +100,13 @@ def run(env):
     race(86,b,[pickup]*2,[("rent",2,0,0,0)])
     calls = [(B._name,b.id,"action_return",(l.ids,"good")) for l in b.line_ids]
     race(88,b,calls,[("returned",4,2,2,0)])
-    for task in b.line_ids.task_id:
-        task.action_start()
-        task.action_submit()
+    first, second = b.line_ids.task_id
+    first.action_start()
+    race("submission",b,[(T._name,first.id,"action_submit",())]*2,[("returned",4,2,2,0)])
+    assert first.state == "verify"
+    assert len(first.event_ids.filtered(lambda r: r.kind == "submitted")) == 1
+    second.action_start()
+    second.action_submit()
     approval = (T._name,b.line_ids[0].task_id.id,"action_approve",("All tests passed",))
     race(90,b,[approval]*2,[("returned",5,2,2,1)])
     b.line_ids[1].task_id.action_approve("All tests passed")
