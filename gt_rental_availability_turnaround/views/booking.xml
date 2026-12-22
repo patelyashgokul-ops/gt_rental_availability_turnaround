@@ -1,0 +1,176 @@
+<odoo>
+    <record id="view_cancel" model="ir.ui.view">
+        <field name="name">gt.rental.cancel</field>
+        <field name="model">gt.rental.cancel</field>
+        <field name="arch" type="xml">
+            <form><group><field name="booking_id" readonly="1"/><field name="reason"/></group>
+                <footer><button name="action_apply" type="object" string="Cancel booking" class="btn-primary"/><button special="cancel" string="Close"/></footer></form>
+        </field>
+    </record>
+
+    <record id="action_cancel" model="ir.actions.act_window">
+        <field name="name">Cancel booking</field>
+        <field name="res_model">gt.rental.cancel</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="view_booking_list" model="ir.ui.view">
+        <field name="name">gt.rental.booking_list</field>
+        <field name="model">gt.rental.booking</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'cancelled'"><field name="name"/><field name="partner_id"/><field name="pickup_at"/><field name="return_at"/><field name="warehouse_id"/><field name="equipment_count"/><field name="company_id"/><field name="state" widget="badge"/></list>
+        </field>
+    </record>
+
+    <record id="view_booking_form" model="ir.ui.view">
+        <field name="name">gt.rental.booking_form</field>
+        <field name="model">gt.rental.booking</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_check" type="object" string="Check availability" invisible="state != 'draft'"/>
+                    <button name="action_confirm" type="object" string="Confirm booking" class="btn-primary" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
+                    <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel booking" invisible="state != 'draft'" groups="!gt_rental_availability_turnaround.group_technician"/>
+                    <button name="%(action_cancel)d" type="action" context="{'default_booking_id': id}" string="Cancel reservation" invisible="state != 'confirmed'" groups="group_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <h1><field name="name"/></h1>
+                    <group>
+                        <group string="Booking">
+                            <field name="company_id" readonly="id"/>
+                            <field name="warehouse_id" domain="[('company_id','=',company_id)]" readonly="state != 'draft'"/>
+                            <field name="partner_id" readonly="state != 'draft'"/><field name="user_id" readonly="state != 'draft'"/><field name="customer_reference" readonly="state != 'draft'"/><field name="sale_id" readonly="state != 'draft'"/>
+                        </group>
+                        <group string="Rental period"><field name="pickup_at" readonly="state != 'draft'"/><field name="return_at" readonly="state != 'draft'"/><field name="equipment_count"/><field name="availability"/></group>
+                    </group>
+                    <notebook>
+                        <page string="Equipment">
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="equipment_id" domain="[('warehouse_id','=',parent.warehouse_id),('company_id','=',parent.company_id)]" options="{'no_create':True}"/>
+                                    <field name="product_id"/><field name="serial"/><field name="minutes"/><field name="estimated_ready"/><field name="status"/><field name="reason"/>
+                                </list>
+                            </field>
+                            <group><field name="acknowledged" readonly="state != 'draft'"/></group>
+                        </page>
+                        <page string="Notes and history"><field name="notes"/><group><field name="confirmed_by"/><field name="confirmed_at"/><field name="cancelled_by"/><field name="cancelled_at"/><field name="cancellation_reason"/></group></page>
+                    </notebook>
+                </sheet><chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_booking_search" model="ir.ui.view">
+        <field name="name">gt.rental.booking_search</field>
+        <field name="model">gt.rental.booking</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/><field name="partner_id"/><field name="company_id"/><field name="warehouse_id"/><field name="user_id"/>
+                <field name="line_ids" string="Equipment" filter_domain="[('line_ids.equipment_id.name','ilike',self)]"/>
+                <filter name="mine" string="My bookings" domain="[('user_id','=',uid)]"/><separator/>
+                <filter name="draft" string="Draft" domain="[('state','=','draft')]"/>
+                <filter name="confirmed" string="Confirmed" domain="[('state','=','confirmed')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+                <separator/><filter name="upcoming" string="Upcoming pickup" domain="[('pickup_at','&gt;=', 'now')]"/>
+                <separator/><filter name="scheduled" string="Scheduled return" date="return_at"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_check" model="ir.ui.view">
+        <field name="name">gt.rental.check</field>
+        <field name="model">gt.rental.check</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <group><field name="company_id"/><field name="warehouse_id"/><field name="pickup_at"/><field name="return_at"/></group>
+                    <group><field name="booking_id" domain="[('state','=','draft'),('company_id','=',company_id)]"/>
+                        <field name="product_id"/><field name="equipment_id" domain="[('warehouse_id','=',warehouse_id)]"/>
+                        <field name="required_units"/>
+                    </group>
+                </group>
+                <p>Choose a unit to see alternatives of the same variant. Searches do not hold equipment.</p>
+                <field name="summary"/>
+                <field name="result_ids"><list editable="bottom" create="0" delete="0" decoration-warning="status == 'CONDITIONAL'">
+                    <field name="selected"/><field name="reference" readonly="1"/><field name="equipment_id" readonly="1"/><field name="product_id" readonly="1"/><field name="serial" readonly="1"/><field name="readiness" readonly="1"/><field name="minutes" readonly="1"/><field name="blocked_end" readonly="1"/><field name="status" readonly="1"/><field name="reason" readonly="1"/><field name="conflict_start" readonly="1"/><field name="conflict_end" readonly="1"/>
+                </list></field>
+                <footer>
+                    <button type="object" name="action_search" string="Search" class="btn-primary"/>
+                    <button type="object" name="action_add" string="Add selected to draft" invisible="not booking_id or not result_ids" groups="!gt_rental_availability_turnaround.group_technician"/>
+                    <button special="cancel" string="Close"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_schedule_search" model="ir.ui.view">
+        <field name="name">gt.rental.schedule_search</field>
+        <field name="model">gt.rental.booking.line</field>
+        <field name="arch" type="xml">
+            <search><field name="booking_id"/><field name="equipment_id"/><field name="warehouse_id"/><field name="company_id"/><filter name="confirmed" string="Confirmed" domain="[('state','=','confirmed')]"/></search>
+        </field>
+    </record>
+
+    <record id="view_pickup" model="ir.ui.view">
+        <field name="name">gt.rental.pickup</field>
+        <field name="model">gt.rental.booking.line</field>
+        <field name="arch" type="xml">
+            <calendar string="Rental period" date_start="pickup_at" date_stop="return_at" color="equipment_id" create="0" edit="0" delete="0">
+                <field name="booking_id"/><field name="equipment_id"/><field name="pickup_at"/><field name="return_at"/><field name="blocked_end"/><field name="company_id"/><field name="warehouse_id"/><field name="state"/>
+            </calendar>
+        </field>
+    </record>
+    <record id="action_pickup" model="ir.actions.act_window">
+        <field name="name">Booking Calendar</field>
+        <field name="res_model">gt.rental.booking.line</field>
+        <field name="view_mode">calendar</field>
+        <field name="view_id" ref="view_pickup"/><field name="context">{'search_default_confirmed':1}</field>
+    </record>
+    <record id="view_blocked" model="ir.ui.view">
+        <field name="name">gt.rental.blocked</field>
+        <field name="model">gt.rental.booking.line</field>
+        <field name="arch" type="xml">
+            <calendar string="Including preparation" date_start="blocked_start" date_stop="blocked_end" color="equipment_id" create="0" edit="0" delete="0">
+                <field name="booking_id"/><field name="equipment_id"/><field name="pickup_at"/><field name="return_at"/><field name="blocked_end"/><field name="company_id"/><field name="warehouse_id"/><field name="state"/>
+            </calendar>
+        </field>
+    </record>
+    <record id="action_blocked" model="ir.actions.act_window">
+        <field name="name">Including Preparation</field>
+        <field name="res_model">gt.rental.booking.line</field>
+        <field name="view_mode">calendar</field>
+        <field name="view_id" ref="view_blocked"/><field name="context">{'search_default_confirmed':1}</field><field name="domain">[('blocked_end','!=',False)]</field>
+    </record>
+
+    <record id="action_booking" model="ir.actions.act_window">
+        <field name="name">All Bookings</field>
+        <field name="res_model">gt.rental.booking</field>
+        <field name="view_mode">list,form</field>
+        
+    </record>
+
+    <record id="action_upcoming" model="ir.actions.act_window">
+        <field name="name">Upcoming Bookings</field>
+        <field name="res_model">gt.rental.booking</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_upcoming':1,'search_default_confirmed':1}</field>
+    </record>
+
+    <record id="action_check" model="ir.actions.act_window">
+        <field name="name">Check Availability</field>
+        <field name="res_model">gt.rental.check</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_bookings" name="Bookings" parent="menu_root" sequence="1"/>
+    <menuitem id="menu_availability" name="Availability" parent="menu_root" sequence="2"/>
+    <menuitem id="menu_booking" action="action_booking" parent="menu_bookings" sequence="1"/>
+    <menuitem id="menu_upcoming" action="action_upcoming" parent="menu_bookings" sequence="2"/>
+    <menuitem id="menu_pickup" action="action_pickup" parent="menu_bookings" sequence="3"/>
+    <menuitem id="menu_blocked" action="action_blocked" parent="menu_bookings" sequence="4"/>
+    <menuitem id="menu_check" action="action_check" parent="menu_availability" sequence="5"/>
+</odoo>

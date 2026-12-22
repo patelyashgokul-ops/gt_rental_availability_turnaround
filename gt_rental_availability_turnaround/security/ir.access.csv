@@ -15,3 +15,13 @@ read_warehouse,Read warehouse,gt.rental.warehouse,group_user,r,
 manage_warehouse,Manage warehouse,gt.rental.warehouse,group_manager,crud,
 company_warehouse,Isolate warehouse,gt.rental.warehouse,,crud,"[('company_id', 'in', company_ids)]"
 read_serial,Rental serial selection,stock.lot,group_manager,r,"[('company_id','in',company_ids),('product_id.tracking','=','serial')]"
+access_booking,Rental booking,gt.rental.booking,group_user,cru,
+scope_booking,Rental scope booking,gt.rental.booking,,crud,"[('company_id','in',company_ids)]"
+access_booking_line,Rental booking.line,gt.rental.booking.line,group_user,crud,
+scope_booking_line,Rental scope booking.line,gt.rental.booking.line,,crud,"[('company_id','in',company_ids)]"
+access_check,Rental check,gt.rental.check,group_user,crud,
+scope_check,Rental scope check,gt.rental.check,,crud,"[('company_id','in',company_ids)]"
+access_result,Rental result,gt.rental.result,group_user,crud,
+scope_result,Rental scope result,gt.rental.result,,crud,"[('company_id','in',company_ids)]"
+access_cancel,Rental cancel,gt.rental.cancel,group_user,crud,
+scope_cancel,Rental scope cancel,gt.rental.cancel,,crud,"[('company_id','in',company_ids)]"

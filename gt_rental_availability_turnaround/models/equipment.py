@@ -35,7 +35,7 @@ class Equipment(models.Model):
     _serial = models.Constraint("UNIQUE(lot_id)", "Serial already registered. Check archived equipment.")
     _reference = models.Constraint("UNIQUE(company_id, reference)", "Duplicate equipment reference.")
     _duration = models.Constraint("CHECK(override_minutes >= 0)", "Duration cannot be negative.")
-    _controlled = {"reference", "readiness", "enrolled", "hold_reason", "effective_minutes", "rule_id"}
+    _controlled = {"enrolled_by", "enrolled_at", "reservation_revision", "reference", "readiness", "enrolled", "hold_reason", "effective_minutes", "rule_id"}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -50,13 +50,18 @@ class Equipment(models.Model):
             if company not in self.env.companies.ids:
                 raise AccessError(_("Select an enabled company."))
             prepared.append(dict(vals, company_id=company, readiness="unverified", enrolled=False,
-                                 hold_reason=False, reference=f"EQ-{company}-{sequence.next_by_id()}"))
+                                 enrolled_by=False, enrolled_at=False, reservation_revision=0, hold_reason=False, reference=f"EQ-{company}-{sequence.next_by_id()}"))
         return super().create(prepared)
 
     def write(self, vals):
         self.check_access("write")
         if self._controlled.intersection(vals):
             raise AccessError(_("Operational fields and references are system managed."))
+        if "warehouse_id" in vals:
+            from .planning import serialize
+            serialize(self)
+            if any(e.warehouse_id.id != vals["warehouse_id"] and (e.enrolled or self.env["gt.rental.booking.line"].sudo().search_count([("equipment_id", "=", e.id)])) for e in self):
+                raise ValidationError(_("Enrolled or allocated equipment cannot change warehouse."))
         for key in {"product_id", "lot_id"}.intersection(vals):
             if any(rec[key].id != vals[key] for rec in self):
                 raise ValidationError(_("Archive this equipment to preserve its serial identity."))
@@ -95,3 +100,4 @@ class Equipment(models.Model):
             rule = by_scope.get((company, rec.product_id.id)) or by_scope.get((company, False), Rule)
             rec.rule_id = rule
             rec.effective_minutes = rec.override_minutes if rec.override_enabled else (rule.minutes or 0)
+

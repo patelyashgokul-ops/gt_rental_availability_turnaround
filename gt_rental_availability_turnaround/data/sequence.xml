@@ -5,4 +5,11 @@
         <field name="company_id" eval="False"/>
         <field name="padding">6</field>
     </record>
+    <record id="sequence_booking" model="ir.sequence">
+        <field name="name">Rental booking</field>
+        <field name="code">gt.rental.booking</field>
+        <field name="company_id" eval="False"/>
+        <field name="padding">7</field>
+    </record>
 </odoo>
+
