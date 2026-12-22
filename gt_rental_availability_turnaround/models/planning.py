@@ -4,6 +4,7 @@ from datetime import timedelta
 from odoo import _, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import SQL
+from .equipment import Equipment
 
 MODULE = "gt_rental_availability_turnaround."
 
@@ -47,7 +48,7 @@ class Opening(models.Model):
         if any(not e.active or e.readiness != "unverified" or e.hold_reason or not valid[e.id] for e in units):
             raise ValidationError(_("Verify one free company serial in its configured ready location."))
         if units:
-            super(Opening, units).write(dict(enrolled=True, enrolled_by=self.env.uid,
+            super(Equipment, units).write(dict(enrolled=True, enrolled_by=self.env.uid,
                                              enrolled_at=fields.Datetime.now()))
             for unit in units:
                 unit.message_post(body=_("Opening stock verified for %s. Inspection still required.", unit.reference))

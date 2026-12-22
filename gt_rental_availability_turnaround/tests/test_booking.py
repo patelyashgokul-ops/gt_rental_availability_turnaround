@@ -200,5 +200,6 @@ class TestBooking(RentalCase):
         self.assertEqual(b.line_ids.pickup_at, b.pickup_at)
         self.reject(b.line_ids.write, {"return_at": self.start})
         for key in ("pickup", "blocked", "upcoming", "booking", "check"):
-            self.assertTrue(self.env.ref(MODULE + "action_" + key))
+            self.assertTrue(self.env.ref(MODULE + ".action_" + key))
+
 

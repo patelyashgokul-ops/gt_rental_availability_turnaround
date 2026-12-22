@@ -13,8 +13,11 @@ from odoo.tests.common import new_test_user
 MODULE = "gt_rental_availability_turnaround."
 
 
-def run(env):
+def run(env, resume=False):
     assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
+    if resume:
+        assert env["gt.rental.equipment"].search_count([]) == 2
+        return races(env)
     assert not env["gt.rental.booking"].search_count([])
     company = env.company
     warehouse = env["stock.warehouse"].search([("company_id", "=", company.id)], limit=1)
@@ -26,11 +29,19 @@ def run(env):
     product = env["product.product"].create(dict(name="Projector", is_storable=True, tracking="serial"))
     actor = new_test_user(env, login="phase2_operator", groups=MODULE + "group_manager")
     env.ref("base.user_admin").write({"group_ids": [Command.link(env.ref(MODULE + "group_manager").id)]})
-    uid = actor.id
+    races(env)
+
+
+def races(env):
+    company = env.company
+    warehouse = env["gt.rental.warehouse"].search([]).warehouse_id
+    ready = env["gt.rental.warehouse"].search([]).ready_id
+    product = env["product.product"].search([("name", "=", "Projector")], limit=1)
+    uid = env["res.users"].search([("login","=","phase2_operator")]).id
     registry = env.registry
     B = env["gt.rental.booking"]
     E = env["gt.rental.equipment"]
-    base = fields.Datetime.now() + timedelta(days=1)
+    base = fields.Datetime.now() + timedelta(days=1 + B.search_count([]))
 
     def equipment(n, offset=0):
         lots = env["stock.lot"].create([dict(name=f"P-{i}", product_id=product.id,
@@ -42,7 +53,7 @@ def run(env):
         units.action_enroll()
         return units
 
-    units = equipment(2)
+    units = E.search([]) or equipment(2)
     ids = units.ids
 
     def data(hour, items):
@@ -55,6 +66,8 @@ def run(env):
     print("isolation", env.cr.fetchone(), flush=True)
     env.cr.commit()
     for case, offset, shift, count in [(44, 0, 1, 1), (45, 10, 3, 1), (46, 20, 0, 2), (48, 30, 0, 1)]:
+        env.cr.commit()  # discard the coordinator snapshot after worker commits
+        env.invalidate_all()
         a, b = B.create([data(offset, ids[:count]), data(offset + shift, ids[:count][::-1])])
         if case == 48:
             a.with_user(uid).action_confirm()
