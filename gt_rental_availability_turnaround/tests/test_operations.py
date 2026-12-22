@@ -331,4 +331,42 @@ class TestOperations(RentalCase):
             other = records.with_user(self.manager).with_context(allowed_company_ids=self.b.ids)
             self.assertFalse(other.search([("id","in",records.ids)]))
 
+    def test_return_failure_rolls_back_real_transfer_and_audit(self):
+        self.ready_units()
+        booking = self.book()
+        booking.action_pickup()
+        before = self.env["stock.picking"].search_count([])
+        events = booking.event_ids.ids
+        with patch.object(type(self.env["gt.rental.turnaround"]), "_generate",
+                          side_effect=ValidationError("Injected checklist generation failure")):
+            with self.assertRaisesRegex(ValidationError, "Injected"):
+                booking.action_return(booking.line_ids.ids,"good")
+        self.assertEqual(self.env["stock.picking"].search_count([]),before)
+        self.assertEqual(booking.event_ids.ids,events)
+        self.position(self.unit,self.custody)
+        self.assertEqual(booking.state,"rent")
+        self.assertFalse(booking.line_ids.returned_at or booking.line_ids.task_id)
+        booking.action_return(booking.line_ids.ids,"good")
+        self.assertEqual(booking.state,"returned")
+
+    def test_overdue_daylight_transition_and_repeated_serial(self):
+        self.ready_units()
+        seen = set()
+        for month,day in [(3,10),(11,3)]:
+            # UTC across the 2030 New York spring gap and autumn fold.
+            stamp = self.now.replace(year=2030,month=month,day=day,hour=5,minute=30,second=0)
+            self.now = stamp
+            with patch.object(fields.Datetime, "now", return_value=stamp):
+                b = self.book()
+                b.action_pickup()
+            with patch.object(fields.Datetime, "now", return_value=stamp+timedelta(hours=3)):
+                b.with_context(tz="America/New_York").action_return(b.line_ids.ids,"good")
+                self.assertEqual((b.line_ids.rental_minutes,b.line_ids.late_minutes),(180,120))
+                t = self.as_role(b.line_ids.task_id,self.technician)
+                self.assertNotIn(t.id,seen)
+                seen.add(t.id)
+                t.action_start()
+                self.submit(t).action_approve("Inspection complete")
+                self.assertEqual(b.state,"completed")
+
 
