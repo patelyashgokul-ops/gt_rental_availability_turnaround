@@ -1,0 +1,250 @@
+<odoo>
+    <record id="view_equipment_list" model="ir.ui.view">
+        <field name="name">gt.rental.equipment.list</field>
+        <field name="model">gt.rental.equipment</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="reference"/>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="warehouse_id"/>
+                <field name="readiness" widget="badge" decoration-warning="readiness == 'unverified'" decoration-success="readiness == 'ready'"/>
+                <field name="effective_minutes"/>
+                <field name="company_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_equipment_form" model="ir.ui.view">
+        <field name="name">gt.rental.equipment.form</field>
+        <field name="model">gt.rental.equipment</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/><widget name="web_ribbon" title="Archived" invisible="active"/><h1><field name="name" placeholder="Name"/></h1>
+                    <group>
+                        <group string="Identity">
+                            <field name="company_id" readonly="id" options="{'no_create': True}"/>
+                            <field name="warehouse_id" domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
+                            <field name="product_id" readonly="id" domain="[('company_id','in',[False,company_id]),('tracking','=','serial')]" options="{'no_create': True}"/>
+                            <field name="lot_id" readonly="id" domain="[('product_id','=',product_id),('company_id','=',company_id)]" options="{'no_create': True}"/>
+                            <field name="category_id"/>
+                            <field name="responsible_id" domain="[('share','=',False),('company_ids','in',[company_id])]"/>
+                        </group>
+                        <group string="Preparation">
+                            <field name="reference"/>
+                            <field name="readiness" widget="badge" decoration-warning="readiness == 'unverified'" decoration-success="readiness == 'ready'"/>
+                            <field name="enrolled"/>
+                            <field name="hold_reason" invisible="not hold_reason"/>
+                            <field name="rule_id"/>
+                            <field name="override_enabled"/>
+                            <field name="override_minutes" invisible="not override_enabled"/>
+                            <field name="effective_minutes"/>
+                        </group>
+                    </group>
+                    <group><field name="notes"/></group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_equipment_search" model="ir.ui.view">
+        <field name="name">gt.rental.equipment.search</field>
+        <field name="model">gt.rental.equipment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="reference"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="active_only" string="Active" domain="[('active','=',True)]"/>
+                <filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+                <group>
+                    <filter name="by_company" string="Company" context="{'group_by':'company_id'}"/>
+                    <filter name="by_warehouse" string="Warehouse" context="{'group_by':'warehouse_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_equipment" model="ir.actions.act_window">
+        <field name="name">Equipment</field>
+        <field name="res_model">gt.rental.equipment</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Register a company-owned serial number</p></field>
+    </record>
+    <record id="view_rule_list" model="ir.ui.view">
+        <field name="name">gt.rental.turnaround.rule.list</field>
+        <field name="model">gt.rental.turnaround.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="minutes"/>
+                <field name="template_id"/>
+                <field name="company_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_rule_form" model="ir.ui.view">
+        <field name="name">gt.rental.turnaround.rule.form</field>
+        <field name="model">gt.rental.turnaround.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/><widget name="web_ribbon" title="Archived" invisible="active"/><h1><field name="name" placeholder="Name"/></h1>
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="id" options="{'no_create': True}"/>
+                            <field name="product_id" placeholder="Company default" domain="[('company_id','in',[False,company_id]),('tracking','=','serial')]" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="minutes"/>
+                            <field name="template_id" domain="[('company_id','=',company_id)]"/>
+                        </group>
+                    </group>
+                    <group><field name="instructions"/></group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_rule_search" model="ir.ui.view">
+        <field name="name">gt.rental.turnaround.rule.search</field>
+        <field name="model">gt.rental.turnaround.rule</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="company_id"/>
+                <filter name="active_only" string="Active" domain="[('active','=',True)]"/>
+                <filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+                <group>
+                    <filter name="by_company" string="Company" context="{'group_by':'company_id'}"/>
+                    
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_rule" model="ir.actions.act_window">
+        <field name="name">Turnaround Rules</field>
+        <field name="res_model">gt.rental.turnaround.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Set preparation time for a variant or leave it blank for a company default</p></field>
+    </record>
+    <record id="view_template_list" model="ir.ui.view">
+        <field name="name">gt.rental.checklist.template.list</field>
+        <field name="model">gt.rental.checklist.template</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_template_form" model="ir.ui.view">
+        <field name="name">gt.rental.checklist.template.form</field>
+        <field name="model">gt.rental.checklist.template</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/><widget name="web_ribbon" title="Archived" invisible="active"/><h1><field name="name" placeholder="Name"/></h1>
+                    <group><field name="company_id" readonly="id" options="{'no_create': True}"/></group>
+                    <field name="item_ids" context="{'default_company_id':company_id}">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="instructions"/>
+                            <field name="result_type"/>
+                            <field name="mandatory"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_template_search" model="ir.ui.view">
+        <field name="name">gt.rental.checklist.template.search</field>
+        <field name="model">gt.rental.checklist.template</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="company_id"/>
+                <filter name="active_only" string="Active" domain="[('active','=',True)]"/>
+                <filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+                <group>
+                    <filter name="by_company" string="Company" context="{'group_by':'company_id'}"/>
+                    
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_template" model="ir.actions.act_window">
+        <field name="name">Checklist Templates</field>
+        <field name="res_model">gt.rental.checklist.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Define ordered preparation checks</p></field>
+    </record>
+    <record id="view_warehouse_list" model="ir.ui.view">
+        <field name="name">gt.rental.warehouse.list</field>
+        <field name="model">gt.rental.warehouse</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="warehouse_id"/>
+                <field name="ready_id"/>
+                <field name="custody_id"/>
+                <field name="preparation_id"/>
+                <field name="company_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_warehouse_form" model="ir.ui.view">
+        <field name="name">gt.rental.warehouse.form</field>
+        <field name="model">gt.rental.warehouse</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="id" options="{'no_create': True}"/>
+                            <field name="warehouse_id" domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
+                        </group>
+                        <group string="Internal locations">
+                            <field name="ready_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
+                            <field name="custody_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
+                            <field name="preparation_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_warehouse_search" model="ir.ui.view">
+        <field name="name">gt.rental.warehouse.search</field>
+        <field name="model">gt.rental.warehouse</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <group>
+                    <filter name="by_company" string="Company" context="{'group_by':'company_id'}"/>
+                    <filter name="by_warehouse" string="Warehouse" context="{'group_by':'warehouse_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_warehouse" model="ir.actions.act_window">
+        <field name="name">Rental Warehouses</field>
+        <field name="res_model">gt.rental.warehouse</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Assign three internal locations to a warehouse</p></field>
+    </record>
+    <menuitem id="menu_root" name="Rental Operations" groups="group_user" sequence="45"/>
+    <menuitem id="menu_configuration" name="Configuration" parent="menu_root" sequence="30"/>
+    <menuitem id="menu_equipment" parent="menu_root" action="action_equipment" sequence="10"/>
+    <menuitem id="menu_rule" parent="menu_configuration" action="action_rule" sequence="20"/>
+    <menuitem id="menu_template" parent="menu_configuration" action="action_template" sequence="30"/>
+    <menuitem id="menu_warehouse" parent="menu_configuration" action="action_warehouse" sequence="50" groups="group_manager"/>
+</odoo>

@@ -1,0 +1,17 @@
+id,name,model_id,group_id/id,operation,domain
+read_equipment,Read equipment,gt.rental.equipment,group_user,r,
+manage_equipment,Manage equipment,gt.rental.equipment,group_manager,cru,
+company_equipment,Isolate equipment,gt.rental.equipment,,crud,"[('company_id', 'in', company_ids)]"
+read_turnaround_rule,Read turnaround.rule,gt.rental.turnaround.rule,group_user,r,
+manage_turnaround_rule,Manage turnaround.rule,gt.rental.turnaround.rule,group_manager,crud,
+company_turnaround_rule,Isolate turnaround.rule,gt.rental.turnaround.rule,,crud,"[('company_id', 'in', company_ids)]"
+read_checklist_template,Read checklist.template,gt.rental.checklist.template,group_user,r,
+manage_checklist_template,Manage checklist.template,gt.rental.checklist.template,group_manager,crud,
+company_checklist_template,Isolate checklist.template,gt.rental.checklist.template,,crud,"[('company_id', 'in', company_ids)]"
+read_checklist_item,Read checklist.item,gt.rental.checklist.item,group_user,r,
+manage_checklist_item,Manage checklist.item,gt.rental.checklist.item,group_manager,crud,
+company_checklist_item,Isolate checklist.item,gt.rental.checklist.item,,crud,"[('company_id', 'in', company_ids)]"
+read_warehouse,Read warehouse,gt.rental.warehouse,group_user,r,
+manage_warehouse,Manage warehouse,gt.rental.warehouse,group_manager,crud,
+company_warehouse,Isolate warehouse,gt.rental.warehouse,,crud,"[('company_id', 'in', company_ids)]"
+read_serial,Rental serial selection,stock.lot,group_manager,r,"[('company_id','in',company_ids),('product_id.tracking','=','serial')]"
