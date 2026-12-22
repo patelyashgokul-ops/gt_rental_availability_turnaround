@@ -242,4 +242,52 @@ class TestOperations(RentalCase):
         for key in ("mine","holds","verify","out","dispatch"):
             self.assertTrue(self.env.ref(MODULE+".action_"+key).domain)
 
+    def test_02_18_19_80_81_quarantine(self):
+        unit = self.unit
+        q = self.env["stock.quant"]
+        q._update_available_quantity(self.projector, self.ready, -1, lot_id=self.serial)
+        self.reject(unit.action_opening)
+        q._update_available_quantity(self.projector, self.wa.lot_stock_id, 1, lot_id=self.serial)
+        self.reject(unit.action_opening)
+        self.reject(self.as_role(unit,self.user).action_reconcile)
+        manager = self.as_role(unit,self.manager)
+        manager.action_reconcile()
+        self.reject(self.book)
+        manager.action_restore_location()
+        self.position(unit,self.ready)
+        self.assertEqual(unit.readiness, "unverified")
+        self.assertFalse(unit.discrepancy)
+        self.assertTrue(unit.event_ids.filtered(lambda e: e.kind == "reconciled").movement_id)
+        self.reject(manager.action_restore_location)
+
+    def test_assignment_and_wizard(self):
+        self.unit.action_opening()
+        task = self.as_role(self.unit.task_id, self.manager)
+        self.reject(task.action_assign,self.user.id)
+        task.action_assign(self.technician.id)
+        tech = self.as_role(task,self.technician)
+        tech.action_start()
+        wizard = self.env["gt.rental.operation"]
+        for line in tech.check_ids:
+            self.as_role(wizard,self.technician).create(dict(
+                mode="result",check_id=line.id,company_id=self.a.id,result="pass")).action_apply()
+        tech.action_submit()
+        task.action_approve("Passed all tests")
+        b = self.book()
+        b.action_pickup()
+        self.as_role(wizard,self.user).create(dict(mode="return",company_id=self.a.id,
+            booking_id=b.id,line_ids=[Command.set(b.line_ids.ids)],condition="good")).action_apply()
+        self.assertEqual(b.state,"returned")
+
+    def test_held_pickup_and_adjustment(self):
+        b = self.book()
+        t = self.start(self.unit)
+        t.action_fail("Lamp damage")
+        self.reject(b.action_pickup)
+        self.assertEqual(b.state, "confirmed")
+        q = self.env["stock.quant"].search([("lot_id","=",self.serial.id),("location_id","=",self.ready.id)])
+        q.with_context(inventory_mode=True).inventory_quantity = 0
+        self.reject(q._apply_inventory)
+        self.position(self.unit,self.ready)
+
 
