@@ -32,6 +32,7 @@ class Unit(models.Model):
 
     allocation_id = fields.Many2one("gt.rental.booking.line", copy=False, readonly=True)
     task_id = fields.Many2one("gt.rental.turnaround", copy=False, readonly=True)
+    estimated_at = fields.Datetime(related="task_id.estimate")
     customer_id = fields.Many2one(compute="_custody", comodel_name="res.partner")
     last_ready_at = fields.Datetime(copy=False, readonly=True)
     last_pickup_at = fields.Datetime(copy=False, readonly=True)
@@ -116,6 +117,30 @@ class Unit(models.Model):
             elif self.discrepancy:
                 self._set(discrepancy=False)
                 self._event("reconciled", "quarantine", self.readiness, self.allocation_id, self.task_id)
+        return True
+
+    def action_restore_location(self):
+        """Only restore a misplaced, idle unit. Require a new inspection afterward."""
+        self.ensure_one()
+        authorize(self.env, True)
+        inventory(self.env)
+        with self.env.cr.savepoint():
+            serialize(self)
+            if (not self.discrepancy or not self.active or not self.enrolled or self.allocation_id
+                    or self.task_id or self.hold_reason or self.readiness not in ("ready", "unverified")):
+                raise ValidationError(_("Only quarantined idle equipment can be restored."))
+            config = self._config()
+            source = self.env["stock.quant"].search([
+                ("lot_id", "=", self.lot_id.id), ("quantity", "=", 1),
+                ("location_id.usage", "=", "internal")]).location_id
+            if (len(source) != 1 or not source.active or source.company_id != self.company_id
+                    or source.warehouse_id != self.warehouse_id
+                    or source in (config.ready_id | config.custody_id | config.preparation_id)):
+                raise ValidationError(_("Verify a single misplaced unit outside rental locations in this warehouse."))
+            ml = transfer(self, source, config.ready_id, self.reference)
+            self._set(discrepancy=False, readiness="unverified")
+            self._event("reconciled", "quarantine", "unverified", movement=ml,
+                        reason=_("Restored to opening stock. Inspection required."))
         return True
 
 

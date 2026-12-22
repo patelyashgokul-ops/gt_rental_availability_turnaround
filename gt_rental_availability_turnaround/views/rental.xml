@@ -37,6 +37,8 @@
                             <field name="enrolled"/><field name="enrolled_by"/><field name="enrolled_at"/><button type="object" name="action_enroll" string="Verify opening stock" groups="gt_rental_availability_turnaround.group_manager" invisible="enrolled or not id"/>
                             <button type="object" name="action_opening" string="Opening Inspection" groups="gt_rental_availability_turnaround.group_manager" invisible="not enrolled or task_id or readiness != 'unverified'"/>
                             <button type="object" name="action_reconcile" string="Recheck Stock" groups="gt_rental_availability_turnaround.group_manager" invisible="not enrolled"/>
+                            <button type="object" name="action_restore_location" string="Restore Misplaced Unit" groups="gt_rental_availability_turnaround.group_manager" invisible="not discrepancy or allocation_id or task_id" confirm="Move this idle serial back to the ready location and require opening inspection again?"/>
+                            <field name="estimated_at"/><field name="held_at"/>
                             <field name="consistent"/><field name="discrepancy"/><field name="hold_reason" invisible="not hold_reason"/>
                             <field name="allocation_id"/><field name="customer_id"/><field name="task_id"/>
                             <field name="last_pickup_at"/><field name="last_return_at"/><field name="last_ready_at"/>

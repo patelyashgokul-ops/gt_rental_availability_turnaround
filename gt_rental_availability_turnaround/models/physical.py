@@ -74,7 +74,8 @@ class Move(models.Model):
     def write(self, vals):
         if set(vals) & {"state", "quantity", "product_id", "uom_id", "product_uom_qty", "picking_id",
                         "location_id", "location_dest_id", "company_id", "date", "move_line_ids", "picked"}:
-            if managed(self.sudo().filtered(lambda m: m.state == "done").move_line_ids.lot_id):
+            if managed(self.sudo().filtered(lambda m: m.state == "done" and
+                       (not _leg.get() or m.id != _leg.get()[0])).move_line_ids.lot_id):
                 raise ValidationError(_("Completed rental moves are protected."))
         return super().write(vals)
 
@@ -85,7 +86,8 @@ class Picking(models.Model):
     def write(self, vals):
         if set(vals) & {"move_ids", "move_line_ids", "location_id", "location_dest_id", "picking_type_id",
                         "date_done", "state", "company_id", "origin"}:
-            if not _leg.get() and managed(self.sudo().filtered(lambda p: p.state == "done").move_line_ids.lot_id):
+            if managed(self.sudo().filtered(lambda p: p.state == "done" and
+                       (not _leg.get() or p.move_ids.ids != [_leg.get()[0]])).move_line_ids.lot_id):
                 raise ValidationError(_("Completed rental transfers are protected."))
         return super().write(vals)
 
@@ -115,7 +117,8 @@ class MoveLine(models.Model):
         if set(vals) & {"quantity", "lot_id", "lot_name", "product_id", "uom_id", "move_id", "picking_id",
                         "location_id", "location_dest_id", "company_id", "owner_id", "package_id",
                         "result_package_id", "date", "state", "picked"}:
-            done = self.sudo().filtered(lambda l: l.state == "done")
+            done = self.sudo().filtered(lambda l: l.state == "done" and
+                                        (not _leg.get() or l.move_id.id != _leg.get()[0]))
             if done and managed(done.lot_id | self.env["stock.lot"].browse(vals.get("lot_id") or [])):
                 raise ValidationError(_("Completed rental serial evidence is immutable."))
         return super().write(vals)
