@@ -32,7 +32,7 @@ def run(env, resume=False):
     races(env)
 
 
-def races(env, benchmark_only=False):
+def races(env, benchmark_only=False, repeat=False):
     assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
     company = env.company
     warehouse = env["gt.rental.warehouse"].search([]).warehouse_id
@@ -42,7 +42,7 @@ def races(env, benchmark_only=False):
     registry = env.registry
     B = env["gt.rental.booking"]
     E = env["gt.rental.equipment"]
-    base = fields.Datetime.now() + timedelta(days=1 + B.search_count([]))
+    base = fields.Datetime.now() + timedelta(days=1 + B.search_count([("name", "like", "RB-%")]))
 
     def equipment(n, offset=0):
         lots = env["stock.lot"].create([dict(name=f"P-{i}", product_id=product.id,
@@ -54,7 +54,7 @@ def races(env, benchmark_only=False):
         units.action_enroll()
         return units
 
-    units = E.search([]) or equipment(2)
+    units = E.search([], order="id", limit=2) or equipment(2)
     ids = units.ids
 
     def data(hour, items):
@@ -122,6 +122,8 @@ def races(env, benchmark_only=False):
         print("RACES PASSED", flush=True)
     env.cr.commit()
     env.invalidate_all()
+    if repeat:
+        return measure(env, base)
     assert len(ids) == 2
     ids.extend(equipment(498, 2).ids)
     benchmark(env, ids, data, base)
