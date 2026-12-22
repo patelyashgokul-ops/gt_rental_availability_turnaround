@@ -32,7 +32,8 @@ def run(env, resume=False):
     races(env)
 
 
-def races(env):
+def races(env, benchmark_only=False):
+    assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
     company = env.company
     warehouse = env["gt.rental.warehouse"].search([]).warehouse_id
     ready = env["gt.rental.warehouse"].search([]).ready_id
@@ -65,7 +66,8 @@ def races(env):
     env.cr.execute("SHOW transaction_isolation")
     print("isolation", env.cr.fetchone(), flush=True)
     env.cr.commit()
-    for case, offset, shift, count in [(44, 0, 1, 1), (45, 10, 3, 1), (46, 20, 0, 2), (48, 30, 0, 1)]:
+    cases = [(44, 0, 1, 1), (45, 10, 3, 1), (46, 20, 0, 2), (48, 30, 0, 1)]
+    for case, offset, shift, count in ([] if benchmark_only else cases):
         env.cr.commit()  # discard the coordinator snapshot after worker commits
         env.invalidate_all()
         a, b = B.create([data(offset, ids[:count]), data(offset + shift, ids[:count][::-1])])
@@ -116,12 +118,17 @@ def races(env):
                 assert states.count("confirmed") == (2 if case == 45 else 1)
                 assert any(len(row[1]) > 1 for row in outcomes)
                 assert len(lines) == count * states.count("confirmed")
-    print("RACES PASSED", flush=True)
+    if not benchmark_only:
+        print("RACES PASSED", flush=True)
+    env.cr.commit()
+    env.invalidate_all()
+    assert len(ids) == 2
     ids.extend(equipment(498, 2).ids)
     benchmark(env, ids, data, base)
 
 
 def benchmark(env, ids, data, base):
+    assert re.fullmatch(r"gt155_p02\d+", env.cr.dbname)
     # Synthetic completed history for read load only. Never create overdue live reservations.
     start = perf_counter()
     env.flush_all()
