@@ -8,6 +8,13 @@ from .test_operations import OperationalCase
 
 
 class TestRisk(OperationalCase):
+    def monitor_all(self):
+        # Existing companies may occupy the first batch on an upgraded database.
+        for _ in range(self.Equipment.with_context(active_test=False).search_count([])//100+2):
+            if self.plan._monitor() < 100:
+                return
+        self.fail('Monitoring failed to drain the pending batches')
+
     def setUp(self):
         super().setUp()
         self.units = self.unit | self.alt
@@ -76,7 +83,7 @@ class TestRisk(OperationalCase):
             first.invalidate_recordset()
             self.assertEqual(first.overdue_minutes,30)
             self.assertEqual(second.overdue_minutes,0)
-            self.plan._monitor()
+            self.monitor_all()
             c = b.conflict_ids
             self.assertEqual(c.primary_reason,'UNKNOWN_RETURN_ETA')
             self.assertFalse(c.known or c.projected)
@@ -205,7 +212,7 @@ class TestRisk(OperationalCase):
             self.assertTrue(self.unit.risk_dirty)
             self.position(self.unit,self.prep)
             with patch.object(type(self.C),'_notify',side_effect=ValidationError('Temporary mail error')):
-                self.plan._monitor()
+                self.monitor_all()
             self.assertFalse(self.unit.risk_dirty)
             c = b.conflict_ids
             self.assertTrue(c.pending_notice)
@@ -224,14 +231,14 @@ class TestRisk(OperationalCase):
         a,b = self.issue()
         a.action_return(a.line_ids.ids,'good')
         with patch.object(fields.Datetime, 'now', return_value=self.unit.task_id.estimate):
-            self.plan._monitor()
+            self.monitor_all()
             self.assertEqual(b.conflict_ids.primary_reason,'UNKNOWN_READINESS')
             self.assertFalse(b.conflict_ids.known)
             self.reject(self.book,self.unit,900)
         self.units._set(risk_dirty=True)
         self.assertEqual(self.plan._monitor(limit=1),1)
         self.assertEqual(len(self.units.filtered('risk_dirty')),1)
-        self.plan._monitor()
+        self.monitor_all()
         self.assertFalse(self.units.filtered('risk_dirty'))
 
     def test_manager_routing(self):
@@ -345,7 +352,7 @@ class TestRisk(OperationalCase):
         b = self.book(offset=10)
         a.action_pickup()
         with self.at(2):
-            self.plan._monitor()
+            self.monitor_all()
             c = b.sudo().conflict_ids
             self.assertEqual(c.severity,'2')
             self.as_role(c,self.manager).action_ack()
@@ -355,7 +362,7 @@ class TestRisk(OperationalCase):
             self.assertEqual(c.history_ids.ids,history)
             self.assertEqual(c.notice_id,original)
         with self.at(6):
-            self.plan._monitor()
+            self.monitor_all()
             self.assertEqual(c.severity,'1')
             self.assertEqual(c.state,'ack')
             self.assertTrue(original.date_done)
