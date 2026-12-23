@@ -8,7 +8,7 @@ from odoo.exceptions import AccessError, ValidationError
 from .common import RentalCase, MODULE
 
 
-class TestOperations(RentalCase):
+class OperationalCase(RentalCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -57,6 +57,8 @@ class TestOperations(RentalCase):
         self.assertEqual((quants.location_id, quants.quantity, quants.reserved_quantity, quants.company_id),
                          (loc, 1, 0, self.a))
 
+
+class TestOperations(OperationalCase):
     def test_01_06_opening_48_61_hold(self):
         u = self.unit
         count = self.env["stock.move"].search_count([])
@@ -368,5 +370,6 @@ class TestOperations(RentalCase):
                 t.action_start()
                 self.submit(t).action_approve("Inspection complete")
                 self.assertEqual(b.state,"completed")
+
 
 

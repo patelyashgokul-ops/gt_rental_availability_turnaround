@@ -89,7 +89,7 @@
                 <field name="line_ids" string="Equipment" filter_domain="[('line_ids.equipment_id.name','ilike',self)]"/>
                 <filter name="mine" string="My bookings" domain="[('user_id','=',uid)]"/><separator/>
                 <filter name="draft" string="Draft" domain="[('state','=','draft')]"/>
-                <filter name="at_risk" string="At risk" domain="[('risk_ids.state','in',['open','ack'])]"/><filter name="confirmed"  string="Confirmed" domain="[('state','=','confirmed')]"/>
+                <filter name="at_risk" string="At risk" domain="[('conflict_ids.state','in',['open','ack'])]"/><filter name="confirmed"  string="Confirmed" domain="[('state','=','confirmed')]"/>
                 <filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
                 <separator/><filter name="upcoming" string="Upcoming pickup" domain="[('pickup_at','&gt;=', 'now')]"/>
                 <separator/><filter name="scheduled" string="Scheduled return" date="return_at"/>
@@ -191,4 +191,5 @@
     <menuitem id="menu_blocked" action="action_blocked" parent="menu_bookings" sequence="4"/>
     <menuitem id="menu_check" action="action_check" parent="menu_availability" sequence="5"/>
 </odoo>
+
 
