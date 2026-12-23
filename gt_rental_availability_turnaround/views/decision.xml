@@ -1,0 +1,51 @@
+<odoo>
+    <record id="view_decision" model="ir.ui.view">
+        <field name="name">gt.rental.decision</field>
+        <field name="model">gt.rental.decision</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="mode" readonly="1" force_save="1"/>
+                    <field name="version" invisible="1" force_save="1"/>
+                    <field name="booking_id" readonly="1" force_save="1" invisible="not booking_id"/>
+                    <field name="line_id" invisible="1" force_save="1"/>
+                    <field name="task_id" invisible="not task_id" readonly="1" force_save="1"/>
+                    <field name="conflict_id" invisible="not conflict_id" readonly="1" force_save="1"/>
+                    <field name="owner_id" invisible="mode != 'assign'" required="mode == 'assign'"/>
+                    <field name="equipment_id" invisible="not line_id"/>
+                    <field name="product_id" invisible="not line_id"/>
+                    <field name="risk" invisible="not risk"/>
+                    <field name="original_pickup" readonly="1" force_save="1" invisible="not booking_id"/>
+                    <field name="original_return" readonly="1" force_save="1" invisible="not booking_id"/>
+                </group>
+                <group invisible="mode != 'replace'">
+                    <field name="alternatives" widget="many2many_tags"/>
+                    <field name="replacement_id" domain="[('id','in',alternatives)]" required="mode == 'replace'" options="{'no_create':True}"/>
+                    <div colspan="2">Future availability is a forecast. Verify physical readiness before pickup.</div>
+                </group>
+                <group invisible="mode != 'move'">
+                    <field name="start" required="mode == 'move'"/>
+                    <field name="stop" required="mode == 'move'"/>
+                    <field name="agreed"/>
+                </group>
+                <group>
+                    <field name="proposed" invisible="not task_id"/>
+                    <field name="estimate" invisible="mode not in ('expected','publish','propose')" required="mode in ('expected','publish','propose')"/>
+                    <field name="source" invisible="mode != 'expected'" required="mode == 'expected'"/>
+                    <field name="reason"/>
+                    <field name="notes"/>
+                </group>
+                <footer>
+                    <button type="object" name="action_apply" string="Apply" class="btn-primary" groups="gt_rental_availability_turnaround.group_manager,gt_rental_availability_turnaround.group_technician"/>
+                    <button special="cancel" string="Close"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_decision" model="ir.actions.act_window">
+        <field name="name">Review rental commitment</field>
+        <field name="res_model">gt.rental.decision</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
