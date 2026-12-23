@@ -144,6 +144,8 @@ class Planning(models.AbstractModel):
             unknown = "inspection"
         elif unit.readiness == "turnaround" and not task:
             unknown = "missing_task"
+        if unknown == "inspection" or (unknown == "overdue" and (not line.expected or line.expected <= now)):
+            estimate = False
         return dict(equipment=unit.id, custody=unit.readiness, scheduled=line.return_at,
                     actual_return=line.returned_at or unit.last_return_at, estimate=estimate,
                     actual_ready=unit.last_ready_at, hold=unit.hold_reason, unknown=unknown,

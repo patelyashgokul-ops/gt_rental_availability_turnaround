@@ -2,8 +2,10 @@ import logging
 from datetime import timedelta
 from uuid import uuid4
 
-from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError, UserError
+from psycopg2 import Error as DatabaseError
+
+from odoo import _, fields, models
+from odoo.exceptions import ValidationError
 
 from .operations import clean
 from .planning import MODULE, authorize, serialize
@@ -100,7 +102,9 @@ class Conflict(models.Model):
         try:
             with self.env.cr.savepoint():
                 self._notify()
-        except UserError:
+        except DatabaseError:
+            raise
+        except Exception:
             _logger.exception("Rental activity deferred for %s", self.id)
 
     def _resolve(self, kind, reason):
@@ -111,7 +115,7 @@ class Conflict(models.Model):
             c._audit('resolved', old, kind + ' — ' + reason)
             c._send()
 
-    def _manage(self, owner=None):
+    def _manage(self, owner=None, reason=False):
         self.ensure_one()
         authorize(self.env, True)
         self.check_access('read')
@@ -124,7 +128,7 @@ class Conflict(models.Model):
             if not c._eligible(owner.sudo()):
                 raise ValidationError(_('Select an authorized manager.'))
             if c.owner_id != owner:
-                c._audit('assigned', c.owner_id.name, owner.name)
+                c._audit('assigned', c.owner_id.name, owner.name + ' — ' + reason)
                 c.owner_id = owner
                 c._send()
         elif c.state == 'open':
@@ -183,6 +187,7 @@ class Monitor(models.AbstractModel):
         by_line = {c.line_id.id:c for c in conflicts.search([('line_id','in',
                    [l.id for group in lines.values() for l in group])])}
         remaining = set(current.ids)
+        units._set(checked_at=now, risk_dirty=False)
         for unit in units:
             source, task = unit.allocation_id, unit.task_id
             reasons, eta = self._forecast(unit, positions[unit.id], now)
@@ -196,7 +201,8 @@ class Monitor(models.AbstractModel):
                 flags.append('preparation_delayed')
             for flag in set(flags) - set((unit.monitor_flags or '').split()):
                 unit._event(flag, False, flag, source, task)
-            unit._set(monitor_flags=' '.join(flags), checked_at=now, risk_dirty=False)
+            if (unit.monitor_flags or '') != ' '.join(flags):
+                unit._set(monitor_flags=' '.join(flags))
             allocations = lines.get(unit, ())
             latest = None
             overlap = set()
@@ -214,7 +220,9 @@ class Monitor(models.AbstractModel):
                 c = by_line.get(line.id)
                 if not codes:
                     if c and c.state != 'resolved':
-                        c._resolve('Forecast improved' if eta else 'Availability recovered',
+                        kind = ('Verified reconciliation' if 'PHYSICAL_STOCK_DISCREPANCY' in c.reasons
+                                else 'Forecast improved' if eta else 'Availability recovered')
+                        c._resolve(kind,
                                    _('No remaining conflict at reassessment.'))
                     continue
                 known = bool(eta and eta > line.pickup_at)
@@ -264,8 +272,10 @@ class Monitor(models.AbstractModel):
         return len(batch)
 
     def _cron_monitor(self):
-        while self._monitor():
-            if not self.env['ir.cron']._commit_progress(1, remaining=1):
+        while True:
+            processed = self._monitor()
+            remaining = int(processed == 100)
+            if not self.env['ir.cron']._commit_progress(processed, remaining=remaining) or not remaining:
                 break
 
 
@@ -283,7 +293,9 @@ class RiskUnit(models.Model):
         try:
             with self.env.cr.savepoint():
                 clean(self.env['gt.rental.planning']).sudo()._assess(clean(self).sudo())
-        except UserError:
+        except DatabaseError:
+            raise
+        except Exception:
             _logger.exception("Rental assessment deferred for %s", self.ids)
 
 

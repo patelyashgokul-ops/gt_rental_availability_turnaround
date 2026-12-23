@@ -167,3 +167,66 @@ class TestRisk(OperationalCase):
             self.assertEqual(b.state,'cancelled')
             self.assertEqual(c.resolution,'Booking expired without pickup')
             self.assertFalse(b.line_ids.picked_at)
+
+    def test_stock_recovery_and_security(self):
+        b = self.book(offset=48)
+        q = self.env['stock.quant']
+        q._update_available_quantity(self.projector,self.ready,-1,lot_id=self.unit.lot_id)
+        self.unit.action_reconcile()
+        c = b.conflict_ids
+        self.assertEqual(c.primary_reason,'PHYSICAL_STOCK_DISCREPANCY')
+        self.assertEqual(c.severity,'2')
+        self.assertFalse(c.known)
+        self.reject(self.as_role(c,self.technician).with_context(bypass=True).action_ack)
+        self.reject(self.as_role(c,self.outsider).read,['name'])
+        self.reject(self.as_role(self.C,self.manager).create,dict(line_id=b.line_ids.id))
+        self.reject(self.as_role(b,self.manager).write,dict(pickup_at=self.now))
+        self.assertEqual(b.action_conflicts()['domain'],[('booking_id','=',b.id)])
+        self.manager.write({'company_ids':[(4,self.b.id)]})
+        hidden = c.with_user(self.manager).with_context(allowed_company_ids=self.b.ids)
+        self.assertFalse(hidden.search([('id','=',c.id)]))
+        self.reject(hidden.action_ack)
+        self.reject(self.W.with_env(hidden.env).create,dict(mode='move',booking_id=b.id,reason='Hidden scope'))
+        with self.at(45):
+            previous = c.sudo().notice_id.id
+            self.unit._reassess()
+            self.assertEqual(c.severity,'1')
+            self.assertNotEqual(c.sudo().notice_id.id,previous)
+        q._update_available_quantity(self.projector,self.ready,1,lot_id=self.unit.lot_id)
+        self.unit.action_reconcile()
+        self.assertEqual(c.resolution,'Verified reconciliation')
+
+    def test_pending_retry(self):
+        from odoo.tools import mute_logger
+        a,b = self.issue()
+        with self.at(3), mute_logger('odoo.addons.gt_rental_availability_turnaround.models.risk'):
+            with patch.object(type(self.plan),'_assess',side_effect=ValidationError('Temporary assessment error')):
+                a.action_return(a.line_ids.ids,'good')
+            self.assertTrue(self.unit.risk_dirty)
+            self.position(self.unit,self.prep)
+            with patch.object(type(self.C),'_notify',side_effect=ValidationError('Temporary mail error')):
+                self.plan._monitor()
+            self.assertFalse(self.unit.risk_dirty)
+            c = b.conflict_ids
+            self.assertTrue(c.pending_notice)
+            self.unit._reassess()
+            self.assertFalse(c.pending_notice)
+            self.assertTrue(c.sudo().notice_id)
+            c.sudo().notice_id.action_feedback(feedback='Reviewed')
+            self.unit._reassess()
+            self.assertFalse(c.sudo().notice_id)
+            self.assertEqual(c.state,'open')
+
+    def test_expired_preparation_and_integrity(self):
+        a,b = self.issue()
+        a.action_return(a.line_ids.ids,'good')
+        with self.at(2):
+            self.plan._monitor()
+            self.assertEqual(b.conflict_ids.primary_reason,'UNKNOWN_READINESS')
+            self.assertFalse(b.conflict_ids.known)
+            self.reject(self.book,self.unit,900)
+        self.units._set(risk_dirty=True)
+        self.assertEqual(self.plan._monitor(limit=1),1)
+        self.assertEqual(len(self.units.filtered('risk_dirty')),1)
+        self.plan._monitor()
+        self.assertFalse(self.units.filtered('risk_dirty'))

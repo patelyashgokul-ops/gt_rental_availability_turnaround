@@ -78,7 +78,7 @@ class Unit(models.Model):
             line_id=line.id if line else False, task_id=task.id if task else False, kind=kind, actor_id=self.env.uid,
             at=fields.Datetime.now(), previous=before, current=after, reason=reason,
             movement_id=movement and movement.id, conflict_id=conflict and conflict.id))
-        if kind in ("discrepancy", "reconciled", "created"):
+        if kind in ("discrepancy", "reconciled") or (kind == "created" and not line):
             self._reassess()
 
     def _config(self):

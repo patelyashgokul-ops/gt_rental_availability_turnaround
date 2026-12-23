@@ -37,7 +37,7 @@ class ForecastLine(models.Model):
 
     expected = fields.Datetime(copy=False, readonly=True)
     overdue_minutes = fields.Float(compute='_elapsed')
-    risk_ids = fields.One2many('gt.rental.conflict', 'line_id')
+    risk_ids = fields.One2many('gt.rental.conflict', 'line_id', string='Allocation conflicts')
     risk = fields.Char(compute='_elapsed')
 
     def _elapsed(self):
@@ -127,7 +127,7 @@ class Commitment(models.Model):
         serialize(self)
         lines = self.line_ids
         units = lines.equipment_id
-        new = wizard.replacement_id
+        new = wizard.replacement_id if wizard.mode == 'replace' else units.browse()
         serialize(units | new)
         lines.invalidate_recordset()
         self._validate_booking()
@@ -219,6 +219,16 @@ class Decision(models.TransientModel):
             vals.update(original_pickup=b.pickup_at, original_return=b.return_at, version=len(b.revision_ids))
         return vals
 
+    @api.constrains('booking_id','line_id','task_id','conflict_id','replacement_id')
+    def _check_scope(self):
+        for w in self:
+            for record in (w.booking_id,w.line_id,w.task_id,w.conflict_id,w.replacement_id):
+                record.check_access('read')
+            if w.line_id and w.line_id.booking_id != w.booking_id:
+                raise ValidationError(_('Select an allocation from this booking.'))
+            if w.conflict_id and w.conflict_id.line_id != w.line_id:
+                raise ValidationError(_('Select the affected allocation.'))
+
     @api.depends('line_id','mode')
     def _suggest(self):
         for w in self:
@@ -233,7 +243,7 @@ class Decision(models.TransientModel):
         with self.env.cr.savepoint():
             if self.mode == 'assign':
                 self.owner_id.check_access('read')
-                return self.conflict_id._manage(self.owner_id)
+                return self.conflict_id._manage(self.owner_id, self.reason)
             if self.mode in ('replace','move','noshow'):
                 if not self.booking_id:
                     raise ValidationError(_('Select a booking.'))
@@ -262,6 +272,8 @@ class Decision(models.TransientModel):
                 clean(task).sudo().write({'revised' if publish else 'proposed':self.estimate})
             if not self.estimate or self.estimate <= fields.Datetime.now():
                 raise ValidationError(_('Provide a future estimate.'))
+            if self.mode == 'expected':
+                self.env['gt.rental.planning']._end(fields.Datetime.now(), self.estimate, line.minutes)
             unit._event(self.mode, str(old), str(self.estimate), line, task,
                         reason=' / '.join(filter(None,[self.source,self.reason,self.notes])))
             unit._reassess()
