@@ -38,3 +38,4 @@ scope_conflict,Scope conflict,gt.rental.conflict,,crud,"[('company_id','in',comp
 access_booking_revision,Rental booking.revision,gt.rental.booking.revision,group_manager,r,
 scope_booking_revision,Scope booking.revision,gt.rental.booking.revision,,crud,"[('company_id','in',company_ids)]"
 access_decision,Rental decision,gt.rental.decision,group_user,crud,
+scope_decision,Scope decision,gt.rental.decision,,crud,"['|',('booking_id.company_id','in',company_ids),('task_id.company_id','in',company_ids)]"

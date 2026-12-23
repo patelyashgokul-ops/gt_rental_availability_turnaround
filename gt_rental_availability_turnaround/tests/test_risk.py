@@ -2,7 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import ValidationError
 
 from .test_operations import OperationalCase
 
@@ -230,3 +230,77 @@ class TestRisk(OperationalCase):
         self.assertEqual(len(self.units.filtered('risk_dirty')),1)
         self.plan._monitor()
         self.assertFalse(self.units.filtered('risk_dirty'))
+
+    def test_manager_routing(self):
+        self.settings.risk_manager_id = self.user
+        self.manager.active = False
+        b = self.book(offset=10)
+        self.unit._set(discrepancy=True)
+        self.unit._reassess()
+        c = b.sudo().conflict_ids
+        self.assertTrue(c.pending_notice)
+        self.assertFalse(c.owner_id or c.notice_id)
+        self.manager.active = True
+        self.unit._reassess()
+        self.assertEqual(c.notice_id.user_id, self.manager)
+        args = dict(line_id=b.line_ids.id, conflict_id=c.id)
+        self.reject(self.decision(b,'assign',owner_id=self.user.id,**args).action_apply)
+        self.decision(b,'assign',owner_id=self.manager.id,**args).action_apply()
+        self.assertEqual(c.owner_id,self.manager)
+        self.assertEqual(len(c.activity_ids),1)
+
+    def test_duplicate_and_hold_exclusions(self):
+        b = self.book(self.units,4)
+        first,second = b.line_ids
+        self.reject(self.decision(b,'replace',line_id=first.id,
+                                  replacement_id=second.equipment_id.id).action_apply)
+        self.assertFalse(b.sudo().revision_ids)
+        self.as_role(b,self.manager).action_cancel('Customer changed plans')
+        candidate = self.book(self.alt)
+        candidate.action_pickup()
+        candidate.action_return(candidate.line_ids.ids,'damaged','Fractured case')
+        future = self.book(offset=6)
+        self.assertFalse(future.line_ids._alternatives())
+        self.assertFalse(b.conflict_ids)
+        self.reject(self.decision(future,'replace',line_id=future.line_ids.id,
+                                  replacement_id=self.alt.id).action_apply)
+
+    def test_expiry_and_invalid_dates(self):
+        b = self.book(offset=10)
+        for start,stop in [(-1,2),(2,2),(3,2),(10,12)]:
+            w = self.decision(b,'move',start=self.now+timedelta(hours=start),
+                              stop=self.now+timedelta(hours=stop),agreed=True)
+            self.reject(w.action_apply)
+        self.assertFalse(b.sudo().revision_ids)
+        self.assertEqual(b.pickup_at,self.now+timedelta(hours=10))
+        self.reject(self.decision(b,'expected',source='Customer',line_id=b.line_ids.id,
+                                  estimate=b.return_at).action_apply)
+
+    def test_cancel_and_recovery(self):
+        b = self.book(offset=10)
+        self.unit._set(discrepancy=True)
+        self.unit._reassess()
+        c = b.sudo().conflict_ids
+        unrelated = self.env['mail.activity'].create(dict(
+            res_model_id=self.env['ir.model']._get_id(c._name), res_id=c.id,
+            activity_type_id=self.env.ref('mail.mail_activity_data_todo').id,
+            user_id=self.manager.id, summary='Independent review'))
+        self.assertEqual(len(c.activity_ids),2)
+        self.as_role(b,self.manager).action_cancel('Customer declined booking')
+        self.assertEqual(c.resolution,'Booking cancelled')
+        self.assertEqual(c.activity_ids,unrelated)
+        self.assertEqual(b.sudo().revision_ids.before['state'],'confirmed')
+        self.assertEqual(b.affected,0)
+
+    def test_orm_overlap_evidence(self):
+        a = self.book(offset=5)
+        b = self.book(offset=10)
+        # Simulate pre-existing damaged reservation evidence in this rolled-back fixture.
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE gt_rental_booking_line SET blocked_end=%s WHERE id=%s",
+                            (b.return_at,a.line_ids.id))
+        a.line_ids.invalidate_recordset()
+        self.unit._reassess()
+        self.assertEqual((a|b).mapped('affected'),[1,1])
+        self.assertEqual(set((a|b).conflict_ids.mapped('primary_reason')),
+                         {'RESERVATION_INTEGRITY_CONFLICT'})

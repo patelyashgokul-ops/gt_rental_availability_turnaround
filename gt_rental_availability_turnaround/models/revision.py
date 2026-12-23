@@ -228,6 +228,10 @@ class Decision(models.TransientModel):
                 raise ValidationError(_('Select an allocation from this booking.'))
             if w.conflict_id and w.conflict_id.line_id != w.line_id:
                 raise ValidationError(_('Select the affected allocation.'))
+            if w.task_id and w.booking_id and w.task_id.booking_id != w.booking_id:
+                raise ValidationError(_('Select a task from the current booking.'))
+            if w.replacement_id and w.replacement_id.company_id != w.booking_id.company_id:
+                raise ValidationError(_('Select equipment from this company.'))
 
     @api.depends('line_id','mode')
     def _suggest(self):
