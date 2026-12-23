@@ -216,7 +216,9 @@ class Decision(models.TransientModel):
         b = self.env['gt.rental.booking'].browse(vals.get('booking_id'))
         if b:
             b.check_access('read')
-            vals.update(original_pickup=b.pickup_at, original_return=b.return_at, version=len(b.revision_ids))
+            vals.update(original_pickup=b.pickup_at, original_return=b.return_at)
+            if self.env['gt.rental.booking.revision'].has_access('read'):
+                vals['version'] = len(b.revision_ids)
         return vals
 
     @api.model_create_multi

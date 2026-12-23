@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from psycopg2 import Error as DatabaseError
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 from .operations import clean
@@ -45,7 +45,7 @@ class Conflict(models.Model):
                              default='open', index=True)
     projected = fields.Datetime()
     known = fields.Boolean()
-    delay = fields.Float('Delay (minutes)')
+    delay = fields.Float('Delay (minutes)', compute='_delay')
     impact = fields.Char()
     detected = fields.Datetime(default=fields.Datetime.now)
     assessed = fields.Datetime()
@@ -63,6 +63,12 @@ class Conflict(models.Model):
 
     _canonical = models.Constraint('UNIQUE(line_id)', 'Duplicate conflict.')
     _reference = models.Constraint('UNIQUE(name)', 'Duplicate reference.')
+
+    @api.depends('known', 'projected', 'pickup_at')
+    def _delay(self):
+        for conflict in self:
+            conflict.delay = ((conflict.projected-conflict.pickup_at).total_seconds()/60
+                              if conflict.known else False)
 
     def _audit(self, kind, previous=False, reason=False):
         self.equipment_id._event(kind, previous, self.state, self.line_id, self.task_id,
@@ -235,7 +241,7 @@ class Monitor(models.AbstractModel):
                 vals = dict(equipment_id=unit.id, source_id=source.id, task_id=task.id,
                             pickup_at=line.pickup_at, return_at=line.return_at, assessed=now,
                             primary_reason=codes[0], reasons=', '.join(codes), severity=level,
-                            projected=eta if known else False, known=known, delay=delay,
+                            projected=eta if known else False, known=known,
                             impact=(_("%s minutes expected delay", round(delay, 2)) if known else
                                     _(UNKNOWN) if 'UNKNOWN_RETURN_ETA' in codes else _('Unknown — verify availability')))
                 if not c:

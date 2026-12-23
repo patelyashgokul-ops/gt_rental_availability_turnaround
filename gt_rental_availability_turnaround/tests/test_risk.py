@@ -2,7 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 from .test_operations import OperationalCase
 
@@ -369,3 +369,28 @@ class TestRisk(OperationalCase):
             self.assertNotEqual(c.notice_id,original)
             self.assertEqual(len(c.activity_ids),1)
             self.assertTrue(c.history_ids.filtered(lambda e:e.kind=='escalated'))
+
+    def test_hidden_booking_and_import(self):
+        b = self.book(offset=12)
+        self.unit._set(discrepancy=True)
+        self.unit._reassess()
+        c = b.conflict_ids
+        self.assertEqual(c.partner_id,b.partner_id)
+        model = self.as_role(self.C,self.manager)
+        try:
+            result = model.load(['.id','state'],[[str(c.id),'resolved']])
+        except AccessError:
+            pass
+        else:
+            self.assertFalse(result['ids'])
+            self.assertTrue(result['messages'])
+        self.assertEqual(c.state,'open')
+        self.assertTrue(self.as_role(self.W,self.user).with_context(
+            default_booking_id=b.id,default_line_id=b.line_ids.id,
+            default_mode='replace').default_get(['booking_id','line_id','mode'])['booking_id'])
+        self.env['ir.access'].create(dict(
+            name='Restrict individual booking', model_id=self.env['ir.model']._get_id(b._name),
+            operation='r',domain=str([('id','!=',b.id)])))
+        self.assertFalse(model.search([('id','=',c.id)]))
+        self.assertFalse(c.sudo()._eligible(self.manager))
+        self.reject(model.browse(c.id).read,['partner_id'])
