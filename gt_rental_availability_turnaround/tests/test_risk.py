@@ -394,3 +394,45 @@ class TestRisk(OperationalCase):
         self.assertFalse(model.search([('id','=',c.id)]))
         self.assertFalse(c.sudo()._eligible(self.manager))
         self.reject(model.browse(c.id).read,['partner_id'])
+
+    def test_multi_unit_exposure_and_workspace(self):
+        b = self.book(self.units,10)
+        manager = self.as_role(b,self.manager)
+        self.unit._set(discrepancy=True)
+        self.unit._reassess()
+        self.assertEqual(b.affected,1)
+        self.assertEqual(b.conflict_ids.equipment_id,self.unit)
+        self.assertEqual(b.severity,'2')
+        self.alt._set(discrepancy=True)
+        self.alt._reassess()
+        self.assertEqual(b.affected,2)
+        self.assertEqual(len(b.conflict_ids.booking_id),1)
+        self.assertEqual(manager.conflict_ids,manager.env['gt.rental.conflict'].search(
+            manager.action_conflicts()['domain']+[('pickup_at','>=','now'),('pickup_at','<','now +24H')]))
+        self.assertEqual(manager.env['gt.rental.booking.line'].search_count([
+            ('booking_id','=',b.id),('risk_ids.state','in',['open','ack'])]),2)
+        self.unit.action_reconcile()
+        self.assertEqual(b.affected,1)
+        self.alt.action_reconcile()
+        self.assertFalse(b.affected)
+
+    def test_alternative_scope_and_new_policy(self):
+        b = self.book(offset=8)
+        line = b.line_ids
+        foreign = self.Equipment.create(dict(self.values, company_id=self.b.id,
+                                             warehouse_id=self.wb.id, lot_id=self.foreign.id))
+        self.assertNotIn(foreign,line._alternatives())
+        self.alt._set(discrepancy=True)
+        self.assertFalse(line._alternatives())
+        self.alt.action_reconcile()
+        self.alt.write(self.override)
+        w = self.decision(b,'replace',line_id=line.id,replacement_id=self.alt.id)
+        w.action_apply()
+        self.assertEqual(line.snapshot['policy']['minutes'],35)
+        self.assertEqual(line.blocked_end,b.return_at+timedelta(minutes=35))
+        self.assertEqual(b.sudo().revision_ids.before['allocations'][0]['snapshot']['policy']['minutes'],120)
+        self.reject(self.book,self.alt,8)
+        self.unit._set(discrepancy=True)
+        self.unit._reassess()
+        self.assertFalse(b.conflict_ids)
+        self.assertEqual(len(b.line_ids),1)

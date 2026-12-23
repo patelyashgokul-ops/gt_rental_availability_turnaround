@@ -4,7 +4,7 @@ from odoo.exceptions import AccessError, ValidationError
 from .booking import Booking, Allocation
 from .operations import clean, explain, window
 from .planning import authorize, serialize
-from .risk import LEVELS
+from .risk import LEVELS, booking_scope
 
 
 class Revision(models.Model):
@@ -30,6 +30,12 @@ class Revision(models.Model):
     actor_id = fields.Many2one('res.users', required=True)
     at = fields.Datetime(default=fields.Datetime.now)
     _number = models.Constraint('UNIQUE(booking_id,number)', 'Duplicate revision.')
+
+    def _access_domain(self, operation):
+        domain = super()._access_domain(operation)
+        if operation != 'read' or self.env.su or domain.is_false():
+            return domain
+        return domain & booking_scope(self.env)
 
 
 class ForecastLine(models.Model):

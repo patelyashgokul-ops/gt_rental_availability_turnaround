@@ -5,6 +5,7 @@ from uuid import uuid4
 from psycopg2 import Error as DatabaseError
 
 from odoo import _, api, fields, models
+from odoo.fields import Domain
 from odoo.exceptions import ValidationError
 
 from .operations import clean
@@ -13,6 +14,12 @@ from .planning import MODULE, authorize, serialize
 _logger = logging.getLogger(__name__)
 LEVELS = [('1', 'Critical'), ('2', 'High'), ('3', 'Medium')]
 UNKNOWN = "Availability uncertain — equipment has not been returned and no reliable return estimate is available."
+
+
+def booking_scope(env):
+    # Odoo evaluates record-rule domains under sudo. Embed the reader's
+    # actual booking restrictions before that evaluation.
+    return Domain('booking_id', 'any', env['gt.rental.booking']._access_domain('read'))
 
 
 class Conflict(models.Model):
@@ -63,6 +70,17 @@ class Conflict(models.Model):
 
     _canonical = models.Constraint('UNIQUE(line_id)', 'Duplicate conflict.')
     _reference = models.Constraint('UNIQUE(name)', 'Duplicate reference.')
+
+    def _access_domain(self, operation):
+        domain = super()._access_domain(operation)
+        if operation != 'read' or self.env.su or domain.is_false():
+            return domain
+        scope = booking_scope(self.env)
+        line = self.env['gt.rental.booking.line']._access_domain('read')
+        unit = self.env['gt.rental.equipment']._access_domain('read')
+        return (domain & scope & Domain('line_id', 'any', line)
+                & Domain('equipment_id', 'any', unit)
+                & (Domain('source_id', '=', False) | Domain('source_id', 'any', line & scope)))
 
     @api.depends('known', 'projected', 'pickup_at')
     def _delay(self):
@@ -317,3 +335,9 @@ class RiskEvent(models.Model):
     _inherit = 'gt.rental.event'
 
     conflict_id = fields.Many2one('gt.rental.conflict', index=True, ondelete='restrict')
+
+    def _access_domain(self, operation):
+        domain = super()._access_domain(operation)
+        if operation != 'read' or self.env.su or domain.is_false():
+            return domain
+        return domain & (Domain('booking_id', '=', False) | booking_scope(self.env))
