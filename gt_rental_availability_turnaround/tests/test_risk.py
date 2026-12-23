@@ -307,3 +307,58 @@ class TestRisk(OperationalCase):
         self.assertEqual((a|b).mapped('affected'),[1,1])
         self.assertEqual(set((a|b).conflict_ids.mapped('primary_reason')),
                          {'RESERVATION_INTEGRITY_CONFLICT'})
+
+    def test_revision_guards_and_policy(self):
+        b = self.book(offset=5)
+        start = self.now+timedelta(hours=6)
+        params = dict(start=start, stop=start+timedelta(hours=2), agreed=True)
+        w = self.decision(b,'move',**params)
+        w.reason = '   '
+        self.reject(w.action_apply)
+        original = b.line_ids.snapshot
+        self.unit.write(self.override)
+        self.decision(b,'move',**params).action_apply()
+        self.assertEqual(b.line_ids.snapshot['policy']['minutes'],35)
+        self.assertEqual(b.line_ids.blocked_end,b.return_at+timedelta(minutes=35))
+        self.assertEqual(b.sudo().revision_ids.before['allocations'][0]['snapshot'],original)
+        self.assertEqual((b.line_ids.pickup_at,b.line_ids.return_at),(start,params['stop']))
+        candidate = self.decision(b,'move',start=start+timedelta(hours=4),
+                                  stop=start+timedelta(hours=7),agreed=True)
+        with self.at(6):
+            b.action_pickup()
+            self.reject(candidate.action_apply)
+            self.reject(self.as_role(b,self.manager).action_cancel,'Already in custody')
+            self.assertEqual(b.state,'rent')
+
+    def test_unknown_custody_no_show(self):
+        b = self.book()
+        self.unit._set(discrepancy=True)
+        with self.at(3):
+            self.unit._reassess()
+            self.reject(self.decision(b,'noshow').action_apply)
+            self.assertEqual(b.state,'confirmed')
+            self.assertFalse(b.sudo().revision_ids)
+            self.assertIn('PHYSICAL_STOCK_DISCREPANCY',b.conflict_ids.reasons)
+
+    def test_overdue_activity_escalation(self):
+        a = self.book()
+        b = self.book(offset=10)
+        a.action_pickup()
+        with self.at(2):
+            self.plan._monitor()
+            c = b.sudo().conflict_ids
+            self.assertEqual(c.severity,'2')
+            self.as_role(c,self.manager).action_ack()
+            history = c.history_ids.ids
+            original = c.notice_id
+            self.unit._reassess()
+            self.assertEqual(c.history_ids.ids,history)
+            self.assertEqual(c.notice_id,original)
+        with self.at(6):
+            self.plan._monitor()
+            self.assertEqual(c.severity,'1')
+            self.assertEqual(c.state,'ack')
+            self.assertTrue(original.date_done)
+            self.assertNotEqual(c.notice_id,original)
+            self.assertEqual(len(c.activity_ids),1)
+            self.assertTrue(c.history_ids.filtered(lambda e:e.kind=='escalated'))
