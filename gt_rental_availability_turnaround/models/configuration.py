@@ -10,14 +10,14 @@ class RentalConfiguration(models.AbstractModel):
     company_id = fields.Many2one("res.company", required=True, index=True,
                                  default=lambda self: self.env.company, ondelete="restrict")
 
-    def _lock_configuration(self, companies):
+    def _lock_configuration(self, companies, *, routing_only=False):
         from .planning import serialize
         if self._name == "gt.rental.equipment":
             return
         units = self.env["gt.rental.equipment"].sudo().with_context(active_test=False).search(
             [("company_id", "in", list(companies))])
         serialize(units)
-        if self._name == "gt.rental.warehouse" and self and any(
+        if self._name == "gt.rental.warehouse" and self and not routing_only and any(
                 e.enrolled and e.warehouse_id in self.warehouse_id for e in units):
             raise ValidationError(_("Keep the configured locations of enrolled equipment."))
 
@@ -35,8 +35,8 @@ class RentalConfiguration(models.AbstractModel):
         return super().unlink()
 
     def write(self, vals):
-        self._lock_configuration(self.company_id.ids)
         self.check_access("write")
+        self._lock_configuration(self.company_id.ids, routing_only=set(vals) == {"risk_manager_id"})
         if "company_id" in vals and any(r.company_id.id != vals["company_id"] for r in self):
             raise ValidationError(_("Company cannot change after registration."))
         return super().write(vals)
