@@ -34,7 +34,7 @@
         <field name="name">gt.rental.task_list</field>
         <field name="model">gt.rental.turnaround</field>
         <field name="arch" type="xml">
-            <list decoration-danger="state == 'hold'"><field name="name"/><field name="equipment_id"/><field name="serial"/><field name="booking_id"/><field name="estimate"/><field name="technician_id"/><field name="progress"/><field name="state" widget="badge"/></list>
+            <list decoration-danger="state == 'hold'"><field name="name"/><field name="equipment_id"/><field name="serial"/><field name="booking_id"/><field name="estimate"/><field name="proposed"/><field name="revised"/><field name="deadline"/><field name="technician_id"/><field name="progress"/><field name="state" widget="badge"/></list>
         </field>
     </record>
     <record id="view_task_search" model="ir.ui.view">
@@ -53,7 +53,7 @@
         <field name="model">gt.rental.turnaround</field>
         <field name="arch" type="xml">
             <form create="0" edit="0">
-                <header>
+                <header><button type="action" name="%(action_decision)d" string="Propose estimate" context="{'default_mode':'propose','default_task_id':id}" invisible="state in ('done','hold')" groups="gt_rental_availability_turnaround.group_technician"/><button type="action" name="%(action_decision)d" string="Publish estimate" context="{'default_mode':'publish','default_task_id':id}" invisible="state in ('done','hold')" groups="gt_rental_availability_turnaround.group_manager"/>
                     <button name="action_start" type="object" string="Start Preparation" class="btn-primary" invisible="state != 'pending'" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager"/>
                     <button name="action_submit" type="object" string="Submit for Verification" class="btn-primary" invisible="state != 'work'" groups="gt_rental_availability_turnaround.group_technician,gt_rental_availability_turnaround.group_manager"/>
                     <button name="%(action_operation)d" type="action" string="Assign" context="{'default_mode':'assign','default_task_id':id,'default_company_id':company_id}" groups="gt_rental_availability_turnaround.group_manager" invisible="state in ('done','verify')"/>
@@ -65,7 +65,7 @@
                 <sheet>
                     <h1><field name="name"/></h1>
                     <group><group><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="company_id"/><field name="warehouse_id"/><field name="technician_id"/><field name="source"/><field name="booking_id"/></group>
-                        <group><field name="returned_at"/><field name="minutes"/><field name="estimate"/><field name="started_at"/><field name="submitted_at"/><field name="approved_at"/><field name="progress"/><field name="outcome"/></group>
+                        <group><field name="returned_at"/><field name="minutes"/><field name="estimate"/><field name="proposed"/><field name="revised"/><field name="deadline"/><field name="started_at"/><field name="submitted_at"/><field name="approved_at"/><field name="progress"/><field name="outcome"/></group>
                     </group>
                     <group><field name="instructions"/><field name="notes"/><field name="hold_reason" invisible="not hold_reason"/></group>
                     <notebook>

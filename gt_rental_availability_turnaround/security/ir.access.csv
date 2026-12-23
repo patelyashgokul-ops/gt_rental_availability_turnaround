@@ -33,3 +33,8 @@ access_event,Read event,gt.rental.event,group_user,r,
 scope_event,Scope event,gt.rental.event,,crud,"[('company_id','in',company_ids)]"
 access_operation,Read operation,gt.rental.operation,group_user,crud,
 scope_operation,Scope operation,gt.rental.operation,,crud,"[('company_id','in',company_ids)]"
+access_conflict,Rental conflict,gt.rental.conflict,group_user,r,
+scope_conflict,Scope conflict,gt.rental.conflict,,crud,"[('company_id','in',company_ids)]"
+access_booking_revision,Rental booking.revision,gt.rental.booking.revision,group_manager,r,
+scope_booking_revision,Scope booking.revision,gt.rental.booking.revision,,crud,"[('company_id','in',company_ids)]"
+access_decision,Rental decision,gt.rental.decision,group_user,crud,

@@ -129,6 +129,7 @@ class Booking(models.Model):
                 for line in b.line_ids:
                     line._commit_plan(results[line.equipment_id.id], now)
                 super(Booking, b).write(dict(state="confirmed", confirmed_by=self.env.uid, confirmed_at=now))
+                b.line_ids.equipment_id._reassess()
                 b.message_post(body=_("Confirmed %s. Conditional planning acknowledged: %s",
                                        ", ".join(b.line_ids.equipment_id.mapped("reference")), b.acknowledged))
         return True
@@ -155,8 +156,12 @@ class Booking(models.Model):
                 raise ValidationError(_("Verify custody. Only future uncollected reservations can be cancelled."))
         elif self.state != "draft":
             raise ValidationError(_("Operational bookings cannot be cancelled here."))
+        before = self._snapshot() if self.state == "confirmed" else None
         super().write(dict(state="cancelled", cancelled_by=self.env.uid, cancelled_at=fields.Datetime.now(),
                            cancellation_reason=reason.strip()))
+        if before:
+            self._record_change(before, "Booking cancelled", reason, self.line_ids)
+            units._reassess()
         self.message_post(body=_("Cancelled: %s", reason.strip()))
         return True
 

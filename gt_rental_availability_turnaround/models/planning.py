@@ -130,7 +130,9 @@ class Planning(models.AbstractModel):
 
     def _operational(self, unit, now, physical):
         line, task = unit.allocation_id, unit.task_id
-        estimate = task.estimate or line.blocked_end
+        estimate = task.revised or task.estimate or line.blocked_end
+        if line and unit.readiness == "rent" and line.expected and line.expected > line.return_at:
+            estimate = line.expected + timedelta(minutes=line.minutes)
         unknown = False
         if unit.discrepancy or not physical:
             unknown = "stock"
@@ -138,7 +140,7 @@ class Planning(models.AbstractModel):
             unknown = "hold"
         elif unit.readiness == "rent" and (not line or line.return_at <= now):
             unknown = "overdue"
-        elif task and task.estimate <= now:
+        elif task and (estimate <= now or task.attempt > 1):
             unknown = "inspection"
         elif unit.readiness == "turnaround" and not task:
             unknown = "missing_task"
@@ -147,7 +149,7 @@ class Planning(models.AbstractModel):
                     actual_ready=unit.last_ready_at, hold=unit.hold_reason, unknown=unknown,
                     allocation=line.id, task=task.id)
 
-    def _evaluate(self, units, start, stop):
+    def _evaluate(self, units, start, stop, exclude=()):
         self._end(start, stop)
         units.check_access("read")
         now = fields.Datetime.now()
@@ -159,7 +161,7 @@ class Planning(models.AbstractModel):
         for e in units:
             policy, end = policies[e.id], ends[e.id]
             info = self._operational(e, now, positions[e.id])
-            rows = conflicts[e.id]
+            rows = [r for r in conflicts[e.id] if r.id not in exclude]
             conflict = next((r for r in rows if r.blocked_start < end and start < r.blocked_end), None)
             if not e.active or e.readiness == "retired":
                 code, reason = "EQUIPMENT_INACTIVE", _("Archived or retired.")

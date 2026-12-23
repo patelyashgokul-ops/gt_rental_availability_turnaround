@@ -11,7 +11,7 @@ from .planning import MODULE, authorize, serialize
 
 CONDITION = [("good", "Good"), ("damaged", "Damaged")]
 EXTRA = {"allocation_id", "task_id", "last_ready_at", "last_pickup_at", "last_return_at",
-         "held_at", "discrepancy"}
+         "held_at", "discrepancy", "risk_dirty", "monitor_flags", "checked_at"}
 
 
 def clean(records):
@@ -71,13 +71,15 @@ class Unit(models.Model):
     def _set(self, **values):
         super(Equipment, clean(self).sudo()).write(values)
 
-    def _event(self, kind, before, after, line=None, task=None, movement=None, reason=False):
+    def _event(self, kind, before, after, line=None, task=None, movement=None, reason=False, conflict=None):
         line = line or (task and task.line_id)
         clean(self.env["gt.rental.event"]).sudo().create(dict(
             company_id=self.company_id.id, equipment_id=self.id, booking_id=line.booking_id.id if line else False,
             line_id=line.id if line else False, task_id=task.id if task else False, kind=kind, actor_id=self.env.uid,
             at=fields.Datetime.now(), previous=before, current=after, reason=reason,
-            movement_id=movement and movement.id))
+            movement_id=movement and movement.id, conflict_id=conflict and conflict.id))
+        if kind in ("discrepancy", "reconciled", "created"):
+            self._reassess()
 
     def _config(self):
         config = self.env["gt.rental.warehouse"].sudo().search([("warehouse_id", "=", self.warehouse_id.id)])
@@ -223,6 +225,7 @@ class Dispatch(models.Model):
                 e._set(readiness="rent", allocation_id=line.id, last_pickup_at=now)
                 e._event("pickup", "ready", "rent", line, movement=ml)
             self._refresh()
+            self.line_ids.equipment_id._reassess()
         return True
 
     def action_return(self, ids, condition, notes=False):
@@ -252,6 +255,7 @@ class Dispatch(models.Model):
                 if condition == "damaged":
                     task._hold(notes or _("Returned damaged"))
             self._refresh()
+            self.line_ids.equipment_id._reassess()
         return True
 
     def action_transfers(self):
@@ -380,6 +384,7 @@ class Task(models.Model):
         e = self.equipment_id
         self._transition("hold", "held", reason, hold_reason=reason, outcome="failed")
         e._set(readiness="hold", hold_reason=reason, held_at=fields.Datetime.now())
+        e._reassess()
 
     def action_fail(self, reason):
         self._lock(("pending", "work", "verify"))
@@ -397,6 +402,7 @@ class Task(models.Model):
             self.equipment_id._set(readiness="turnaround" if self.line_id else "unverified",
                                    held_at=False, hold_reason=False)
             self._populate()
+            self.equipment_id._reassess()
         return True
 
     def _passed(self):
@@ -443,6 +449,7 @@ class Task(models.Model):
             e._set(readiness="ready", allocation_id=False, task_id=False, last_ready_at=now)
             if self.booking_id:
                 self.booking_id._refresh()
+            e._reassess()
         return True
 
 

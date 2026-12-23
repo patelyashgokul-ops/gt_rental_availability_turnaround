@@ -1,6 +1,6 @@
 {
     "name": "Rental Availability & Turnaround",
-    "version": "20.0.3.0.0",
+    "version": "20.0.4.0.0",
     "category": "Supply Chain/Inventory",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
@@ -15,8 +15,10 @@
         "security/ir.access.csv",
         "data/sequence.xml",
         "views/rental.xml",
+        "views/decision.xml",
         "views/operations.xml",
         "views/booking.xml",
+        "views/conflict.xml",
     ],
     "application": True,
     "installable": True,

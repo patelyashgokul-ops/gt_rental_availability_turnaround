@@ -221,6 +221,7 @@
                             <field name="warehouse_id" domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
                         </group>
                         <group string="Internal locations">
+                            <field name="risk_manager_id"/>
                             <field name="ready_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
                             <field name="custody_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
                             <field name="preparation_id" options="{'no_create': True}" domain="[('company_id','=',company_id),('warehouse_id','=',warehouse_id),('usage','=','internal')]"/>
