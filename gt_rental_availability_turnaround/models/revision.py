@@ -1,5 +1,5 @@
 from odoo import Command, _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 from .booking import Booking, Allocation
 from .operations import clean, explain, window
@@ -219,11 +219,25 @@ class Decision(models.TransientModel):
             vals.update(original_pickup=b.pickup_at, original_return=b.return_at, version=len(b.revision_ids))
         return vals
 
-    @api.constrains('booking_id','line_id','task_id','conflict_id','replacement_id')
+    @api.model_create_multi
+    def create(self, vals_list):
+        with self.env.cr.savepoint():
+            records = super().create(vals_list)
+            records._check_scope()
+            return records
+
+    def write(self, values):
+        with self.env.cr.savepoint():
+            result = super().write(values)
+            self._check_scope()
+            return result
+
     def _check_scope(self):
         for w in self:
             for record in (w.booking_id,w.line_id,w.task_id,w.conflict_id,w.replacement_id):
                 record.check_access('read')
+                if record and record.company_id not in self.env.companies:
+                    raise AccessError(_('Select an enabled company.'))
             if w.line_id and w.line_id.booking_id != w.booking_id:
                 raise ValidationError(_('Select an allocation from this booking.'))
             if w.conflict_id and w.conflict_id.line_id != w.line_id:
@@ -241,6 +255,7 @@ class Decision(models.TransientModel):
     def action_apply(self):
         self.ensure_one()
         self.check_access('read')
+        self._check_scope()
         explain(self.reason)
         if self.mode != 'propose':
             authorize(self.env, True)

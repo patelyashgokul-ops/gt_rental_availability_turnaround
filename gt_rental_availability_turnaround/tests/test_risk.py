@@ -212,15 +212,18 @@ class TestRisk(OperationalCase):
             self.unit._reassess()
             self.assertFalse(c.pending_notice)
             self.assertTrue(c.sudo().notice_id)
-            c.sudo().notice_id.action_feedback(feedback='Reviewed')
+            notice = c.sudo().notice_id
+            notice.action_feedback(feedback='Reviewed')
             self.unit._reassess()
-            self.assertFalse(c.sudo().notice_id)
+            self.assertEqual(c.sudo().notice_id,notice)
+            self.assertTrue(notice.date_done)
+            self.assertFalse(c.sudo().activity_ids)
             self.assertEqual(c.state,'open')
 
     def test_expired_preparation_and_integrity(self):
         a,b = self.issue()
         a.action_return(a.line_ids.ids,'good')
-        with self.at(2):
+        with patch.object(fields.Datetime, 'now', return_value=self.unit.task_id.estimate):
             self.plan._monitor()
             self.assertEqual(b.conflict_ids.primary_reason,'UNKNOWN_READINESS')
             self.assertFalse(b.conflict_ids.known)

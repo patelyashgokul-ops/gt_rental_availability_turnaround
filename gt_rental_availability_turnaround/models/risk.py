@@ -74,8 +74,10 @@ class Conflict(models.Model):
                 and self.with_user(user).with_context(allowed_company_ids=self.company_id.ids).has_access('read'))
 
     def _notify(self):
-        if self.notice_id and self.notice_id.res_model == self._name and self.notice_id.res_id == self.id:
-            self.notice_id.unlink()
+        previous = self.notice_id.exists()
+        if previous and previous.active and previous.res_model == self._name and previous.res_id == self.id:
+            previous.action_feedback(feedback=self.resolution or _('Rental risk reassessed'))
+        self.notice_id = False
         if self.state == 'resolved':
             self.pending_notice = False
             return
