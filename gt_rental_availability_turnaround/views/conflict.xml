@@ -1,0 +1,119 @@
+<odoo>
+    <record id="cron_risks" model="ir.cron">
+        <field name="name">Rental availability reassessment</field>
+        <field name="model_id" ref="model_gt_rental_planning"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_monitor()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="user_id" ref="base.user_root"/>
+    </record>
+    <record id="view_risks" model="ir.ui.view">
+        <field name="name">rental.conflicts</field>
+        <field name="model">gt.rental.conflict</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="severity == '1' and state != 'resolved'" decoration-muted="state == 'resolved'">
+                <field name="severity" widget="badge"/>
+                <field name="name"/><field name="equipment_id"/><field name="booking_id"/><field name="partner_id"/><field name="pickup_at"/><field name="projected"/><field name="impact"/><field name="primary_reason"/><field name="owner_id"/><field name="state"/>
+            </list>
+        </field>
+    </record>
+    <record id="search_risks" model="ir.ui.view">
+        <field name="name">rental.conflict.search</field>
+        <field name="model">gt.rental.conflict</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/><field name="booking_id"/><field name="equipment_id"/><field name="owner_id"/><field name="warehouse_id"/><field name="company_id"/>
+                <filter name="risk_0" string="Critical" domain="[('severity','=','1')]"/>
+                <filter name="risk_1" string="High" domain="[('severity','=','2')]"/>
+                <filter name="risk_2" string="My conflicts" domain="[('owner_id','=',uid)]"/>
+                <filter name="risk_3" string="Unassigned" domain="[('owner_id','=',False)]"/>
+                <filter name="risk_4" string="Unknown availability" domain="[('known','=',False)]"/>
+                <filter name="risk_5" string="Overdue return" domain="[('reasons','ilike','OVERDUE_RETURN')]"/>
+                <filter name="risk_6" string="Turnaround delay" domain="[('reasons','ilike','TURNAROUND_DELAY')]"/>
+                <filter name="risk_7" string="Inspection failure" domain="[('reasons','ilike','INSPECTION_FAILURE')]"/>
+                <filter name="risk_8" string="Resolved" domain="[('state','=','resolved')]"/>
+                <filter name="risk_9" string="Today" domain="[('pickup_at','>=','today'),('pickup_at','&lt;','today +1d')]"/>
+                <filter name="risk_10" string="Next 24 hours" domain="[('pickup_at','>=','now'),('pickup_at','&lt;','now +24H')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="view_risk" model="ir.ui.view">
+        <field name="name">rental.conflict.form</field>
+        <field name="model">gt.rental.conflict</field>
+        <field name="arch" type="xml">
+            <form edit="0" create="0">
+                <header>
+                    <button name="action_ack" type="object" string="Acknowledge" class="btn-primary" invisible="state != 'open'" groups="gt_rental_availability_turnaround.group_manager"/>
+                    <button name="%(action_decision)d" type="action" string="Assign" context="{'default_mode':'assign','default_line_id':line_id,'default_booking_id':booking_id,'default_conflict_id':id}" invisible="state == 'resolved'" groups="gt_rental_availability_turnaround.group_manager"/>
+                    <button name="%(action_decision)d" type="action" string="Check alternatives" context="{'default_mode':'replace','default_line_id':line_id,'default_booking_id':booking_id,'default_conflict_id':id}" invisible="state == 'resolved'" />
+                    <button name="%(action_decision)d" type="action" string="Reschedule" context="{'default_mode':'move','default_line_id':line_id,'default_booking_id':booking_id,'default_conflict_id':id}" invisible="state == 'resolved'" groups="gt_rental_availability_turnaround.group_manager"/>
+                    <button name="%(action_cancel)d" type="action" string="Cancel reservation" context="{'default_booking_id':booking_id}" groups="gt_rental_availability_turnaround.group_manager" invisible="state == 'resolved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <h1><field name="name"/></h1>
+                    <div class="alert alert-warning" invisible="not pending_notice">Notification pending. Verify the warehouse manager and activity permissions.</div>
+                    <group>
+                        <group string="Risk"><field name="severity"/><field name="primary_reason"/><field name="reasons"/><field name="owner_id"/><field name="detected"/><field name="assessed"/><field name="episode"/></group>
+                        <group string="Commitment"><field name="booking_id"/><field name="line_id"/><field name="partner_id"/><field name="equipment_id"/><field name="product_id"/><field name="serial"/><field name="pickup_at"/><field name="return_at"/></group>
+                        <group string="Availability"><field name="source_id"/><field name="task_id"/><field name="scheduled"/><field name="expected"/><field name="returned"/><field name="projected"/><field name="ready"/><field name="impact"/></group>
+                        <group string="Resolution"><field name="acknowledged_by"/><field name="acknowledged_at"/><field name="resolution"/><field name="explanation"/><field name="resolved_by"/><field name="resolved_at"/></group>
+                    </group>
+                    <field name="history_ids"><list><field name="at"/><field name="actor_id"/><field name="kind"/><field name="previous"/><field name="current"/><field name="reason"/></list></field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <menuitem id="menu_conflicts" name="Conflicts" parent="menu_root" sequence="5"/>
+    <record id="action_open_risk" model="ir.actions.act_window">
+        <field name="name">Open Conflicts</field>
+        <field name="res_model">gt.rental.conflict</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','=','open')]</field>
+    </record>
+    <menuitem id="menu_open_risk" parent="menu_conflicts" action="action_open_risk"/>
+    <record id="action_critical_risk" model="ir.actions.act_window">
+        <field name="name">Critical Conflicts</field>
+        <field name="res_model">gt.rental.conflict</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','!=','resolved'),('severity','=','1')]</field>
+    </record>
+    <menuitem id="menu_critical_risk" parent="menu_conflicts" action="action_critical_risk"/>
+    <record id="action_ack_risk" model="ir.actions.act_window">
+        <field name="name">Acknowledged Conflicts</field>
+        <field name="res_model">gt.rental.conflict</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','=','ack')]</field>
+    </record>
+    <menuitem id="menu_ack_risk" parent="menu_conflicts" action="action_ack_risk"/>
+    <record id="action_all_risk" model="ir.actions.act_window">
+        <field name="name">All Conflicts</field>
+        <field name="res_model">gt.rental.conflict</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[]</field>
+    </record>
+    <menuitem id="menu_all_risk" parent="menu_conflicts" action="action_all_risk"/>
+    <record id="action_history_risk" model="ir.actions.act_window">
+        <field name="name">Resolution History</field>
+        <field name="res_model">gt.rental.conflict</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','=','resolved')]</field>
+    </record>
+    <menuitem id="menu_history_risk" parent="menu_conflicts" action="action_history_risk"/>
+    <record id="action_overdue" model="ir.actions.act_window">
+        <field name="name">Overdue Equipment</field>
+        <field name="res_model">gt.rental.booking.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('picked_at','!=',False),('returned_at','=',False),('return_at','&lt;','now')]</field>
+    </record>
+    <menuitem id="menu_overdue" parent="menu_ops" action="action_overdue"/>
+    <record id="action_delayed" model="ir.actions.act_window">
+        <field name="name">Delayed Preparation</field>
+        <field name="res_model">gt.rental.turnaround</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','!=','done'),'|',('revised','&lt;=','now'),'&amp;',('revised','=',False),('estimate','&lt;=','now')]</field>
+    </record>
+    <menuitem id="menu_delayed" parent="menu_tasks" action="action_delayed"/>
+</odoo>
