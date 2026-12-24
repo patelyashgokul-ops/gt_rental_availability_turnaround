@@ -44,8 +44,8 @@ def run(env):
             b.action_confirm()
         return b
 
-    def decision(b, index=None):
-        return W.with_user(admin).create(dict(mode='replace' if index is not None else 'move',
+    def decision(b, index=None, actor=admin):
+        return W.with_user(actor).create(dict(mode='replace' if index is not None else 'move',
             booking_id=b.id,line_id=b.line_ids.id,reason='Manager agreed change',agreed=True,
             replacement_id=units[index].id if index is not None else False,
             start=now+timedelta(hours=20),stop=now+timedelta(hours=22),
@@ -58,7 +58,7 @@ def run(env):
         def worker(request):
             record, method, args = request
             with env.registry.cursor() as cr:
-                local = api.Environment(cr,admin.id,{})
+                local = api.Environment(cr,record.env.uid if method == 'action_apply' else admin.id,{})
                 attempts = []
 
                 def attempt():
@@ -98,7 +98,12 @@ def run(env):
             return len(conflicts),len(conflicts.activity_ids)
 
     a,b = book(0,8),book(1,8)
-    race('same replacement',[(decision(r,2),'action_apply',()) for r in (a,b)],{1})
+    peer = env['res.users'].search([('login', '=', 'phase2_operator')])
+    peer.ensure_one()
+    assert peer != admin
+    print('Replacement managers', admin.id, peer.id, flush=True)
+    race('same replacement', [(decision(a, 2), 'action_apply', ()),
+                              (decision(b, 2, peer), 'action_apply', ())], {1})
     assert len((a|b).revision_ids)==1
     replace, challenger = book(0, 30), book(2, 30, False)
     race('replacement vs confirmation', [(decision(replace, 2), 'action_apply', ()),
