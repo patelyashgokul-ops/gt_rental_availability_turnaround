@@ -19,6 +19,8 @@ class Revision(models.Model):
     kind = fields.Char(required=True)
     before = fields.Json(required=True)
     after = fields.Json(required=True)
+    previous_equipment = fields.Text(compute='_commitment_summary')
+    revised_equipment = fields.Text(compute='_commitment_summary')
     previous_pickup = fields.Datetime()
     previous_return = fields.Datetime()
     pickup_at = fields.Datetime()
@@ -30,6 +32,23 @@ class Revision(models.Model):
     actor_id = fields.Many2one('res.users', required=True)
     at = fields.Datetime(default=fields.Datetime.now)
     _number = models.Constraint('UNIQUE(booking_id,number)', 'Duplicate revision.')
+
+    @api.depends('before', 'after')
+    @api.depends_context('lang')
+    def _commitment_summary(self):
+        def describe(snapshot):
+            rows = []
+            for item in (snapshot or {}).get('allocations', []):
+                policy = (item.get('snapshot') or {}).get('policy') or {}
+                rows.append(self.env._(
+                    "%(reference)s · Serial %(serial)s · Preparation %(minutes)s min",
+                    reference=item.get('reference') or '—', serial=item.get('serial') or '—',
+                    minutes=policy.get('minutes', '—')))
+            return '\n'.join(rows)
+
+        for revision in self:
+            revision.previous_equipment = describe(revision.before)
+            revision.revised_equipment = describe(revision.after)
 
     def _access_domain(self, operation):
         domain = super()._access_domain(operation)

@@ -58,6 +58,8 @@ class TestRisk(OperationalCase):
             self.assertEqual(count, self.env['stock.move'].search_count([]))
             self.assertEqual(b.line_ids.equipment_id, self.alt)
             self.assertEqual(b.sudo().revision_ids.before['allocations'][0]['equipment'], self.unit.id)
+            self.assertIn(self.unit.reference, b.sudo().revision_ids.previous_equipment)
+            self.assertIn(self.alt.reference, b.sudo().revision_ids.revised_equipment)
             self.assertEqual(c.state, 'resolved')
             self.assertFalse(c.sudo().notice_id)
             task = self.unit.task_id

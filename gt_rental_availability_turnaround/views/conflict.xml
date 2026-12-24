@@ -129,13 +129,13 @@
                         <group>
                             <field name="previous_pickup"/><field name="previous_return"/>
                             <field name="pickup_at"/><field name="return_at"/>
-                            <field name="agreed"/>
+                            <field name="agreed" string="Customer agreement" invisible="kind != 'Booking rescheduled'"/>
                         </group>
                     </group>
                     <group><field name="reason"/><field name="communication"/></group>
                     <notebook>
-                        <page string="Previous commitment"><field name="before"/></page>
-                        <page string="Revised commitment"><field name="after"/></page>
+                        <page string="Previous commitment"><field name="previous_equipment"/></page>
+                        <page string="Revised commitment"><field name="revised_equipment"/></page>
                     </notebook>
                 </sheet>
             </form>
