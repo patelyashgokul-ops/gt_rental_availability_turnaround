@@ -53,13 +53,21 @@ class Check(models.TransientModel):
 
     def action_search(self):
         units, results = self._search_units()
+        upcoming = {}
+        for line in self.env["gt.rental.booking.line"].search([
+                ("equipment_id", "in", units.ids), ("booking_id.state", "=", "confirmed"),
+                ("pickup_at", ">=", fields.Datetime.now())], order="pickup_at, id"):
+            if line.booking_id.has_access("read"):
+                upcoming.setdefault(line.equipment_id.id, line.pickup_at)
         commands = [Command.clear()]
         count = 0
         for e in units.sorted(lambda e: (e != self.equipment_id, e.id)):
             r = results[e.id]
             count += r["code"] in ("AVAILABLE", "CONDITIONAL")
             commands.append(Command.create(dict(equipment_id=e.id, minutes=r["policy"]["minutes"],
-                blocked_end=r["end"], status=r["code"], reason=r["reason"],
+                blocked_end=r["end"], status=r["code"], reason=r["reason"], next_pickup=upcoming.get(e.id),
+                ready_now=bool(e.enrolled and e.readiness == "ready" and e.last_ready_at
+                               and not (e.task_id or e.allocation_id or e.hold_reason or r["operational"]["unknown"])),
                 conflict_start=r["conflict_start"], conflict_end=r["conflict_end"])))
         self.write(dict(result_ids=commands, summary=_("%s eligible (including conditional), %s requested.",
                                                       count, self.required_units) if units else _("No matching units.")))
@@ -94,6 +102,8 @@ class Result(models.TransientModel):
     product_id = fields.Many2one(related="equipment_id.product_id", compute_sudo=False)
     serial = fields.Char(related="equipment_id.lot_id.name")
     readiness = fields.Selection(related="equipment_id.readiness", compute_sudo=False)
+    ready_now = fields.Boolean("Physically ready now")
+    next_pickup = fields.Datetime("Next committed pickup")
     minutes = fields.Integer()
     blocked_end = fields.Datetime()
     status = fields.Char()

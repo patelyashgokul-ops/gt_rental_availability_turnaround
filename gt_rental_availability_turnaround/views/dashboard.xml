@@ -1,0 +1,44 @@
+<odoo>
+    <record id="view_outstanding_allocations" model="ir.ui.view">
+        <field name="name">rental.outstanding.allocations</field>
+        <field name="model">gt.rental.booking.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" default_order="return_at,id">
+                <field name="booking_id"/><field name="equipment_id"/><field name="serial"/>
+                <field name="picked_at"/><field name="return_at"/><field name="expected"/>
+                <field name="overdue_minutes"/><field name="execution"/>
+            </list>
+        </field>
+    </record>
+    <menuitem id="menu_reports" name="Reporting" parent="menu_root" groups="group_manager" sequence="20"/>
+    <record id="action_center_dashboard" model="ir.actions.client">
+        <field name="name">Dashboard</field>
+        <field name="tag">gt_rental_availability_turnaround.dashboard</field>
+        <field name="params" eval="{'report': ''}"/>
+    </record>
+    <menuitem id="menu_center_dashboard" parent="menu_root" action="action_center_dashboard" groups="group_manager" sequence="0"/>
+    <record id="action_center_utilization" model="ir.actions.client">
+        <field name="name">Equipment Utilization</field>
+        <field name="tag">gt_rental_availability_turnaround.dashboard</field>
+        <field name="params" eval="{'report': 'utilization'}"/>
+    </record>
+    <menuitem id="menu_center_utilization" parent="menu_reports" action="action_center_utilization" groups="group_manager" sequence="1"/>
+    <record id="action_center_turnaround" model="ir.actions.client">
+        <field name="name">Turnaround Performance</field>
+        <field name="tag">gt_rental_availability_turnaround.dashboard</field>
+        <field name="params" eval="{'report': 'turnaround'}"/>
+    </record>
+    <menuitem id="menu_center_turnaround" parent="menu_reports" action="action_center_turnaround" groups="group_manager" sequence="2"/>
+    <record id="action_center_returns" model="ir.actions.client">
+        <field name="name">Late Return Performance</field>
+        <field name="tag">gt_rental_availability_turnaround.dashboard</field>
+        <field name="params" eval="{'report': 'returns'}"/>
+    </record>
+    <menuitem id="menu_center_returns" parent="menu_reports" action="action_center_returns" groups="group_manager" sequence="3"/>
+    <record id="action_center_conflicts" model="ir.actions.client">
+        <field name="name">Conflict Resolution</field>
+        <field name="tag">gt_rental_availability_turnaround.dashboard</field>
+        <field name="params" eval="{'report': 'conflicts'}"/>
+    </record>
+    <menuitem id="menu_center_conflicts" parent="menu_reports" action="action_center_conflicts" groups="group_manager" sequence="4"/>
+</odoo>
