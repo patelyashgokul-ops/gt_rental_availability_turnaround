@@ -1,6 +1,6 @@
 # Rental Operations · Physical equipment
 
-This guide supersedes the future-work section of BOOKINGS.md for pickup, return and inspection. Keep Sales pricing separate. Rental custody is an internal location representing company property held by the customer. These transfers neither sell the asset nor change ownership. They do not create billing, revenue or late penalties. Custom stock routes, valuation overrides and external automation require separate qualification.
+Keep Sales pricing separate. Rental custody is an internal location representing company property held by the customer. These transfers neither sell the asset nor change ownership. They do not create billing, revenue or late penalties. Custom stock routes, valuation overrides and external automation require separate qualification.
 
 ## Setup and roles
 
@@ -21,7 +21,3 @@ Use Recheck Stock to record a discrepancy and quarantine a mismatched unit. Inve
 Stock validation uses internal picking, unmerged move, exact strict reservation and button_validate. Unexpected actions abort. A Python execution-local authorization matches the exact move, serial's equipment and route during move-line completion. Completed movement facts are guarded. Ordinary unrelated transfers use the standard path. This does not protect against privileged SQL, private API modifications or all custom stock overrides. Standard reservations can still make the unit unavailable. Planning and dispatch independently inspect physical evidence.
 
 The existing reservation serializer locks booking IDs first and equipment IDs second in sorted order. Disjoint partial returns still share the parent lock. Configuration edits serialize affected company equipment. Repeatable-read conflicts require retry of the whole request. Business methods do not commit. Private elevated writes are limited to workflow-managed equipment fields, immutable task/checklist records and event creation after authorization. Global stock checks and policy reads use elevated lookup to include inaccessible conflicting records. Transfers run as the operator.
-
-## Phase 04 handoff
-
-Use gt.rental.planning._evaluate and its operational dictionary. The fields equipment, custody, scheduled, actual_return, estimate, actual_ready, hold, unknown, allocation and task describe the current unit. Last readiness is historical. Check custody and unknown before using it. Rental lines in confirmed bookings consume their committed interval. Issued units and unfinished return work use live custody and task estimates. Expired estimates without approval are uncertain. A prepared unit releases independently. No persistent impact monitoring, substitution or rescheduling is included. Future mutations must serialize the union of old and new bookings and units, invalidate, reevaluate and preserve historical facts in the same transaction.

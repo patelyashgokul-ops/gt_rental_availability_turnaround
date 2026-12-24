@@ -32,7 +32,7 @@ The scheduled action runs every 15 minutes. Batches serialize equipment in ID or
 
 The live allocation keeps its ID across changes. Revision JSON preserves the equipment, serial, dates, policy and preparation end for each version. The conflict has one unique allocation key across episodes. Historical event rows retain their own equipment and actor. Only the current episode is summarized on the conflict. The current forecast and historical snapshots are separate.
 
-## Phase 05 sources
+## Reporting sources
 
 * Count distinct equipment by readiness, task and discrepancy. For outstanding rentals require picked_at and no returned_at on the allocation. Compare return_at strictly before server time for overdue counts.
 * Use confirmed booking lines for uncollected commitments and their blocked intervals. Use the stock evidence and actual task approval for fulfillment and turnaround metrics.
