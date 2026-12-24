@@ -1,13 +1,13 @@
 {
     "name": "Rental Availability & Turnaround",
-    "version": "20.0.5.0.0",
+    "version": "20.0.5.0.1",
     "category": "Supply Chain/Inventory",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
     "license": "OPL-1",
     "price": 129,
     "currency": "USD",
-    "summary": "Register serialized rental equipment and configure preparation policies",
+    "summary": "Plan serialized rentals, verify returns and track fleet performance",
     "description": "Manage equipment identity, warehouse locations, elapsed preparation times and reusable inspection templates.",
     "depends": ["mail", "product", "stock", "sale_stock"],
     "data": [

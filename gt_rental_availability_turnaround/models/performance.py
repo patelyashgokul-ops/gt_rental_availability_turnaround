@@ -53,15 +53,26 @@ def exposure(unit, events, start, end):
         return None
     if unit.enrolled_at >= end or start >= end:
         return 0
-    if not events or events[0].kind != "enrolled" or events[0].reason != "fleet-history-v1":
-        return None
-    opened = unit.enrolled_at
+    if events and events[0].kind == "enrolled" and events[0].reason == "fleet-history-v1":
+        opened = unit.enrolled_at
+        changes = events[1:]
+        last = opened
+    else:
+        baseline = next((e for e in events if e.kind == "fleet_baseline"), None)
+        if not baseline or start < baseline.at or baseline.current not in ("active", "archived"):
+            return None
+        last = baseline.at
+        opened = last if baseline.current == "active" else None
+        changes = [e for e in events if e.id > baseline.id]
     intervals = []
-    for event in events[1:]:
-        if event.kind == "fleet_archive" and opened and event.at >= opened:
+    for event in changes:
+        if event.at < last:
+            return None
+        last = event.at
+        if event.kind == "fleet_archive" and opened:
             intervals.append((opened, event.at))
             opened = None
-        elif event.kind == "fleet_resume" and not opened and event.at >= intervals[-1][1]:
+        elif event.kind == "fleet_resume" and not opened:
             opened = event.at
         else:
             return None
@@ -114,7 +125,8 @@ class Performance:
             intervals[key].append((max(line.picked_at, self.start), min(line.returned_at or self.stop, self.stop)))
             if line.returned_at and line.returned_at < self.end and line.returned_at <= self.scope.now:
                 counts[key] += 1
-        for event in self.scope.search("event", [("kind", "in", ["enrolled", "fleet_archive", "fleet_resume"])], "id"):
+        kinds = ["enrolled", "fleet_archive", "fleet_resume", "fleet_baseline"]
+        for event in self.scope.search("event", [("kind", "in", kinds)], "id"):
             history[event.equipment_id.id].append(event)
         rows, groups = [], defaultdict(list)
         for unit in self.scope.units:

@@ -1,6 +1,8 @@
 # Rental Availability & Turnaround
 
-Golok Technology • Odoo 20 Community • 20.0.3.0.0 • OPL-1
+Golok Technology • Odoo 20 Community • 20.0.5.0.1 • OPL-1
+
+Managers can review [conflicts and recovery](CONFLICTS.md) and [dashboard and reporting definitions](REPORTING.md).
 
 Phase 01 registers individually serialized physical equipment and defines preparation requirements. Phase 02 adds planned reservations. Read [Booking operations](BOOKINGS.md) and [Physical operations](OPERATIONS.md) before enrollment. Do not manage a serial in another rental engine at the same time.
 

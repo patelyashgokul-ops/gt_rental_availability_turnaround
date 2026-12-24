@@ -242,7 +242,8 @@ class TestAnalytics(OperationalCase):
         self.assertTrue(result.ready_now)
         self.assertEqual(result.status, "RESERVATION_CONFLICT")
         self.assertEqual(result.next_pickup, planned.pickup_at)
-        issue.action_pickup()
+        with self.at(0):
+            issue.action_pickup()
         decisions = self.as_role(self.env["gt.rental.decision"], self.manager)
         def revise(mode, **kwargs):
             decisions.create(dict(booking_id=planned.id, mode=mode, original_pickup=planned.pickup_at,
