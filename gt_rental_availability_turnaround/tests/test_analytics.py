@@ -56,7 +56,7 @@ class TestAnalytics(OperationalCase):
                     task.action_approve("Verified inspection")
         units.write(dict(override_minutes=300))
         with self.at(26):
-            self.book(units[:2], 2)
+            self.book(units[:2], 28)
             units[:2]._set(discrepancy=True)
             units[:2]._reassess()
             result = self.service.dashboard(filters)
@@ -189,9 +189,10 @@ class TestAnalytics(OperationalCase):
         self.unit._set(discrepancy=True)
         self.unit._reassess()
         self.assertTrue(b.conflict_ids)
+        reference = b.name
         self.env["ir.access"].create(dict(name="Hide booking", model_id=self.env["ir.model"]._get_id(b._name),
             operation="r", domain=str([("id","!=",b.id)])))
         result = self.service.dashboard({})
-        self.assertNotIn(b.name, str(result))
+        self.assertNotIn(reference, str(result))
         self.assertEqual(result["unresolved"], 0)
         self.assertEqual(result["performance"]["conflicts"]["detected"], 0)

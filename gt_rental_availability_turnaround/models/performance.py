@@ -123,7 +123,7 @@ class Performance:
             if eligible is not None and actual > eligible + 1e-8:
                 eligible = None
             row = dict(reference=unit.reference, serial=unit.lot_id.name, product=unit.product_id.display_name,
-                       category=unit.category_id.display_name, warehouse=unit.warehouse_id.name,
+                       category=unit.category_id.display_name or "Uncategorized", warehouse=unit.warehouse_id.name,
                        company=unit.company_id.name, actual=actual, eligible=eligible,
                        utilization=ratio(actual, eligible), completed=counts[unit.id], overlaps=int(overlap),
                        coverage="Incomplete" if eligible is None else "Verified" if eligible else "No elapsed time")

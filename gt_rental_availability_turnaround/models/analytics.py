@@ -58,7 +58,8 @@ class Scope:
         units = env["gt.rental.equipment"].with_context(active_test=False).search(
             domain + [("warehouse_id", "in", warehouses.ids), ("enrolled", "=", True)], order="reference")
         categories = self.select("category", units.category_id)
-        units = units.filtered(lambda u: u.category_id in categories)
+        if filters.get("category"):
+            units = units.filtered(lambda u: u.category_id in categories)
         products = self.select("product", units.product_id)
         self.units = self.select("equipment", units.filtered(lambda u: u.product_id in products)).with_env(env)
 
