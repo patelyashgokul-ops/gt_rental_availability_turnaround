@@ -251,3 +251,20 @@ class TestBooking(RentalCase):
             self.assertTrue(self.env.ref(MODULE + ".action_" + key))
 
 
+    def test_archive_confirmed_unit(self):
+        booking = self.book(self.unit)
+        booking.action_confirm()
+        self.reject(self.as_role(self.unit | self.alt, self.manager).write, {"active": False})
+        self.assertTrue(self.unit.active and self.alt.active)
+        self.assertEqual(booking.state, "confirmed")
+        booking.action_cancel("Customer withdrew")
+        self.unit.active = False
+        self.assertFalse(self.unit.active)
+
+    def test_expired_availability_and_year_boundary(self):
+        start = fields.Datetime.now() - timedelta(days=2)
+        check = self.env["gt.rental.check"].create(dict(company_id=self.a.id, warehouse_id=self.wa.id,
+            pickup_at=start, return_at=start + timedelta(hours=1)))
+        self.reject(check.action_search)
+        self.assertEqual(self.plan._end(datetime(2030, 12, 30), datetime(2030, 12, 31, 23), 120),
+                         datetime(2031, 1, 1, 1))

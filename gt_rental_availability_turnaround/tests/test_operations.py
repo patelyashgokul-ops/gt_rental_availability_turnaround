@@ -373,3 +373,31 @@ class TestOperations(OperationalCase):
 
 
 
+
+    def test_three_unit_partial_completion(self):
+        third = self.Equipment.create(dict(self.values, name="P-003", lot_id=self.serial.copy({"name":"P-003"}).id))
+        self.env["stock.quant"]._update_available_quantity(third.product_id, self.ready, 1, lot_id=third.lot_id)
+        third.action_enroll()
+        units = self.unit | self.alt | third
+        self.ready_units(units)
+        booking = self.book(units)
+        booking.action_pickup()
+        first = booking.line_ids[:1]
+        remaining = booking.line_ids[1:]
+        booking.action_return(first.ids, "good")
+        task = first.sudo().task_id
+        task.action_start()
+        self.submit(task).action_approve("Inspection passed")
+        self.assertEqual(booking.state, "partial")
+        self.position(first.sudo().equipment_id, self.ready)
+        for unit in remaining.sudo().equipment_id:
+            self.position(unit, self.custody)
+            self.assertEqual(unit.readiness, "rent")
+        booking.action_return(remaining.ids, "good")
+        for task in remaining.sudo().task_id:
+            task.action_start()
+            self.submit(task).action_approve("Inspection passed")
+        self.assertEqual(booking.state, "completed")
+        self.assertEqual(len(booking.sudo().line_ids.task_id), 3)
+        for unit in units:
+            self.position(unit, self.ready)
