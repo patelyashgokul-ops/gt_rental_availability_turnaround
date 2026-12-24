@@ -436,3 +436,8 @@ class TestRisk(OperationalCase):
         self.unit._reassess()
         self.assertFalse(b.conflict_ids)
         self.assertEqual(len(b.line_ids),1)
+
+    def test_decision_requires_operational_target(self):
+        booking = self.book(offset=8)
+        for mode in ("expected", "publish", "assign"):
+            self.reject(self.decision(booking, mode).action_apply)

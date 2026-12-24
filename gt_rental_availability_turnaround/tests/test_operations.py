@@ -401,3 +401,15 @@ class TestOperations(OperationalCase):
         self.assertEqual(len(booking.sudo().line_ids.task_id), 3)
         for unit in units:
             self.position(unit, self.ready)
+
+    def test_return_wizard_scope_and_input(self):
+        self.ready_units()
+        issued = self.book()
+        issued.action_pickup()
+        other = self.book(self.alt, offset=6)
+        wizard = self.as_role(self.env["gt.rental.operation"], self.user)
+        self.reject(wizard.create, dict(mode="return", company_id=self.a.id, booking_id=issued.id,
+                                        line_ids=[Command.set(other.line_ids.ids)]))
+        self.reject(issued.action_return, issued.line_ids.ids, [])
+        self.assertEqual(issued.state, "rent")
+        self.position(self.unit, self.custody)
