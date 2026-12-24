@@ -94,7 +94,7 @@
                     <h3>Elapsed turnaround vs committed target · minutes</h3>
                     <p t-if="!this.chart.length">No completed return tasks with verified targets during this period.</p>
                     <div t-foreach="this.chart" t-as="r" t-key="r.bucket" class="gt_chart">
-                        <strong><t t-esc="r.bucket"/> · <t t-esc="r.valid"/> tasks</strong>
+                        <strong><t t-esc="r.bucket"/> · <t t-esc="r.valid"/> <t t-esc="r.valid === 1 ? 'task' : 'tasks'"/></strong>
                         <div><i t-attf-style="width: {{r.actualWidth}}%"/><i t-attf-style="width: {{r.targetWidth}}%"/></div>
                         <span>Actual <t t-esc="this.format(r.actual)"/> · Target <t t-esc="this.format(r.target)"/></span>
                     </div>

@@ -1,5 +1,6 @@
 from odoo import _, api, fields, models, Command
 from odoo.exceptions import ValidationError
+from odoo.fields import Domain
 
 from .planning import authorize
 
@@ -52,13 +53,14 @@ class Check(models.TransientModel):
         return units, self.env["gt.rental.planning"]._evaluate(units, self.pickup_at, self.return_at)
 
     def action_search(self):
+        from .risk import booking_scope
+
         units, results = self._search_units()
-        upcoming = {}
-        for line in self.env["gt.rental.booking.line"].search([
-                ("equipment_id", "in", units.ids), ("booking_id.state", "=", "confirmed"),
-                ("pickup_at", ">=", fields.Datetime.now())], order="pickup_at, id"):
-            if line.booking_id.has_access("read"):
-                upcoming.setdefault(line.equipment_id.id, line.pickup_at)
+        commitments = booking_scope(self.env) & Domain([
+            ("equipment_id", "in", units.ids), ("booking_id.state", "=", "confirmed"),
+            ("pickup_at", ">=", fields.Datetime.now())])
+        upcoming = {unit.id: pickup for unit, pickup in self.env["gt.rental.booking.line"]._read_group(
+            commitments, groupby=["equipment_id"], aggregates=["pickup_at:min"])}
         commands = [Command.clear()]
         count = 0
         for e in units.sorted(lambda e: (e != self.equipment_id, e.id)):
