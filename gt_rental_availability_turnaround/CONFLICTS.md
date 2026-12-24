@@ -39,4 +39,4 @@ The live allocation keeps its ID across changes. Revision JSON preserves the equ
 * Count distinct booking_id among open and acknowledged conflicts for affected bookings. Count individual active conflict rows for exposed units. Severity 1 means critical. Use detection, reopening and resolution events for episode timing.
 * Use revision rows only for historical analysis. Keep normal record rules on aggregate queries. Scope all reporting to the user's enabled companies.
 
-No dashboard or customer communications are included.
+The manager dashboard summarizes these risks. The monitor does not contact customers.
