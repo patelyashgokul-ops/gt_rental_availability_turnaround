@@ -1,0 +1,88 @@
+.gt_center {
+    background: var(--o-view-background-color, var(--body-bg, #fff));
+    color: var(--body-color, inherit);
+    main {
+        margin: 0 auto;
+        width: 100%;
+        max-width: 1480px;
+        padding: clamp(14px, 2.4vw, 36px);
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+    }
+    h1 { font-size: clamp(22px, 2vw, 30px); font-weight: 700; margin: 0; }
+    h2 { margin: 26px 0 12px; font-size: 19px; font-weight: 650; }
+    h3 { font-size: 16px; font-weight: 600; }
+    small { font-size: 13px; margin-left: 6px; color: $text-muted; }
+    .gt_filters, .gt_cards, .gt_grid, .gt_distribution {
+        display: grid;
+        gap: 12px;
+        > * { min-width: 0; }
+    }
+    .gt_filters {
+        margin-top: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+        label { text-transform: capitalize; font-size: 12px; font-weight: 600; }
+        select, input { margin-top: 4px; border-radius: 6px; width: 100%; }
+    }
+    .gt_box {
+        background: $o-view-background-color;
+        border: 1px solid $border-color;
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, .035);
+    }
+    .gt_cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    button.gt_box {
+        text-align: left;
+        color: inherit;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 6px;
+        strong { color: var(--tone, currentColor); font-size: 28px; line-height: 1.2; }
+        span::before {
+            content: ""; display: inline-block; width: 8px; height: 8px;
+            background: var(--tone, #88959c); border-radius: 50%; margin-right: 6px;
+        }
+        &:hover { border-color: $o-brand-primary; }
+    }
+    .gt_ready { --tone: #16835d; }
+    .gt_rent { --tone: #3274bf; }
+    .gt_prep, .gt_affected { --tone: #ae6b10; }
+    .gt_overdue, .gt_hold, .gt_critical { --tone: #c34853; }
+    .gt_monitor { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; padding-block: 10px; }
+    .gt_grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gt_row {
+        display: flex; flex-wrap: wrap; gap: 3px 10px; width: 100%;
+        padding: 10px 0; text-align: left; color: inherit; background: transparent;
+        border: 0; border-top: 1px solid $border-color;
+        span:first-child { color: $o-brand-primary; font-weight: 600; }
+        &:hover { background: rgba($o-brand-primary, .06); }
+    }
+    .gt_distribution {
+        grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+        strong { float: right; }
+        progress { width: 100%; height: 12px; accent-color: $o-brand-primary; }
+    }
+    .gt_metric { display: flex; justify-content: space-between; gap: 10px; padding-block: 3px; }
+    .gt_chart {
+        display: grid; grid-template-columns: 165px 1fr 220px; align-items: center; gap: 12px;
+        padding: 8px 0;
+        i { display: block; height: 8px; border-radius: 4px; background: $o-brand-primary; }
+        i + i { margin-top: 4px; background: #99abbd; }
+    }
+    table { table-layout: fixed; }
+    @media (max-width: 1100px) {
+        table, tbody, tr { display: block; }
+        thead { display: none; }
+        td { display: flex; justify-content: space-between; gap: 10px; text-align: right; }
+        td::before { content: attr(data-label); font-weight: 600; text-align: left; }
+        tr + tr { margin-top: 18px; }
+    }
+    @media (max-width: 760px) {
+        .gt_grid, .gt_chart { grid-template-columns: 1fr; }
+        .gt_cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .gt_box { padding: 12px; }
+        .gt_filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+}
