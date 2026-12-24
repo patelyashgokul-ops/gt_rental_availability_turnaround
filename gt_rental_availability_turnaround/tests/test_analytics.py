@@ -122,12 +122,16 @@ class TestAnalytics(OperationalCase):
             self.units._reassess()
             self.assertEqual(conflict.episode, 2)
         with self.at(2.5):
+            b.action_return(b.line_ids[0].ids, "good")
+            task = self.unit.task_id
+            task.action_start()
+            self.submit(task).action_approve("Manager verified readiness")
             self.as_role(future, self.manager).action_cancel("Customer cancelled")
             perf = self.service.dashboard({}, "conflicts")["summary"]
             self.assertEqual((perf["detected"], perf["resolved"], perf["average"]), (2,2,15))
             self.assertIn("Forecast improved", perf["outcomes"])
-            b.action_return(b.line_ids[0].ids, "good")
             self.assertEqual(self.service.dashboard({}, "returns")["summary"]["average"], 90)
+            self.assertFalse(self.service.dashboard({})["unresolved"])
 
     def test_coverage_and_overlap(self):
         self.now = self.unit.enrolled_at
