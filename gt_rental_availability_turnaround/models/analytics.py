@@ -50,6 +50,9 @@ class Scope:
         self.filters = dict(filters)
         self.filters.setdefault("company", env.company.id)
         self.filters.setdefault("period", "month")
+        if self.filters["period"] != "custom":
+            self.filters.pop("start", None)
+            self.filters.pop("end", None)
         self.options = {}
         period(self.filters, self.now, self.zone)
         companies = self.select("company", env.companies)
@@ -72,12 +75,19 @@ class Scope:
         return records.browse(selected) if selected else records
 
     def search(self, model, domain, order=None):
+        if model == "turnaround":
+            domain = Domain(domain) & (Domain("source", "=", "opening") | (
+                booking_scope(self.env) & Domain("line_id", "any",
+                                                  self.env["gt.rental.booking.line"]._access_domain("read"))))
         return self.env["gt.rental." + model].search(
             Domain("equipment_id", "in", self.units.ids) & Domain(domain), order=order)
 
-    def lines(self, domain, order=None):
-        return self.search("booking.line", booking_scope(self.env) & Domain(domain)
-                           & Domain("booking_id.state", "!=", "cancelled"), order)
+    def line_domain(self, domain):
+        return (Domain("equipment_id", "in", self.units.ids) & booking_scope(self.env)
+                & Domain(domain) & Domain("booking_id.state", "!=", "cancelled"))
+
+    def lines(self, domain, order=None, columns=None):
+        return self.env["gt.rental.booking.line"].search_fetch(self.line_domain(domain), columns, order=order)
 
     def stamp(self, value):
         return format_datetime(self.env, value, tz=self.zone.key, dt_format="short") if value else "Unknown"
@@ -98,6 +108,7 @@ class Scope:
             self.risks.setdefault(c.booking_id.id, c)
             self.next_pickup[c.equipment_id.id] = min(c.pickup_at, self.next_pickup.get(c.equipment_id.id, c.pickup_at))
         busy = Counter(l.equipment_id.id for l in issued)
+        issued_ids = set(issued.ids)
         jobs = {t.equipment_id.id: t for t in tasks}
         distribution = dict.fromkeys(["Ready", "On rent", "Turnaround", "On hold", "Unverified / exception"], 0)
         self.ready = set()
@@ -110,7 +121,8 @@ class Scope:
             state = "Unverified / exception"
             if stock[u.id] and not u.discrepancy:
                 if busy[u.id]:
-                    if (busy[u.id] == 1 and u.readiness == "rent" and u.allocation_id in issued
+                    if (busy[u.id] == 1 and u.readiness == "rent" and u.allocation_id.id in issued_ids
+                            and u.allocation_id.equipment_id == u
                             and not (job or u.task_id or hold)):
                         state = "On rent"
                 elif job and u.task_id == job and u.allocation_id == job.line_id:
@@ -203,7 +215,8 @@ class Analytics(models.AbstractModel):
                     panels=[dict(key=k, label=LABELS[k], count=len(sets[k]),
                                  rows=[dict(id=r.id, values=scope.row(r)) for r in sets[k][:4]])
                             for k in ("late", "delayed", "critical", "due", "pickups", "out", "verify", "attention")],
-                    performance={key: getattr(metrics, key)()[0] for key in REPORTS})
+                    performance=dict(utilization=metrics.utilization()[0], turnaround=metrics.turnaround()[0],
+                                     returns=metrics.return_totals(), conflicts=metrics.conflicts()[0]))
 
     @api.model
     def drill(self, filters, key, row=0):

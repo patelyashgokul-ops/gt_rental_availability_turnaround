@@ -1,10 +1,9 @@
 """Read-only period calculations. All recordsets belong to the requesting manager."""
 from collections import Counter, defaultdict
-from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
 
-from odoo import _
 from odoo.exceptions import ValidationError
+from odoo.fields import Domain
 
 
 def period(filters, now, zone):
@@ -30,7 +29,7 @@ def period(filters, now, zone):
         return tuple(datetime.combine(d, datetime.min.time(), zone).astimezone(UTC).replace(tzinfo=None)
                      for d in bounds)
     except (TypeError, KeyError, ValueError, OverflowError):
-        raise ValidationError(_("Choose a valid reporting period and inclusive end date.")) from None
+        raise ValidationError("Choose a valid reporting period and inclusive end date.") from None
 
 
 def ratio(value, total):
@@ -109,7 +108,8 @@ class Performance:
     def utilization(self, group=""):
         intervals, counts, history = defaultdict(list), Counter(), defaultdict(list)
         for line in self.scope.lines([("picked_at", "<", self.stop), "|", ("returned_at", "=", False),
-                                      ("returned_at", ">=", self.start)]):
+                                      ("returned_at", ">=", self.start)], order="id",
+                                     columns=["picked_at", "returned_at", "equipment_id"]):
             key = line.equipment_id.id
             intervals[key].append((max(line.picked_at, self.start), min(line.returned_at or self.stop, self.stop)))
             if line.returned_at and line.returned_at < self.end and line.returned_at <= self.scope.now:
@@ -156,6 +156,20 @@ class Performance:
                             if any(r["target"] is not None for r in items)]
         return summary, rows
 
+    def return_totals(self):
+        # Phase 03 stores positive delay from the immutable pickup commitment.
+        lines = self.scope.env["gt.rental.booking.line"]
+        domain = self.scope.line_domain([("picked_at", "!=", False), *self.cohort("returned_at")])
+        count = lines.search_count(domain)
+        late, minutes = lines._read_group(domain & Domain("late_minutes", ">", 0),
+                                          aggregates=["__count", "late_minutes:sum"])[0]
+        return self._return_metrics(count, late, minutes or 0)
+
+    @staticmethod
+    def _return_metrics(count, late, minutes):
+        return dict(count=count, late=late, on_time=count-late, rate=ratio(late, count),
+                    hours=minutes/60, average=minutes/late if late else None)
+
     def returns(self):
         rows = []
         for line in self.scope.lines([("picked_at", "!=", False), *self.cohort("returned_at")], "returned_at, id"):
@@ -165,8 +179,7 @@ class Performance:
                              late=minutes))
         late = sum(r["late"] > 0 for r in rows)
         minutes = sum(r["late"] for r in rows)
-        return dict(count=len(rows), late=late, on_time=len(rows)-late, rate=ratio(late, len(rows)),
-                    hours=minutes/60, average=minutes/late if late else None), rows
+        return self._return_metrics(len(rows), late, minutes), rows
 
     def conflicts(self):
         domain = [("kind", "in", ["detected", "reopened", "resolved"]), ("conflict_id", "!=", False)]
