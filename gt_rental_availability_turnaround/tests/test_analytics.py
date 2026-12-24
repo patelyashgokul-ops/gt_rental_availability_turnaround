@@ -278,3 +278,46 @@ class TestAnalytics(OperationalCase):
         self.assertEqual(self.unit.readiness, "ready")
         self.assertEqual(self.env.ref("gt_rental_availability_turnaround.action_center_dashboard").tag,
                          "gt_rental_availability_turnaround.dashboard")
+
+    def test_attention_order_and_exception_custody(self):
+        self.ready_units(self.units)
+        with self.at(0):
+            later = self.book(self.alt, 0, 2)
+            earlier = self.book(self.unit, 0, 1)
+            second = self.book(self.alt, 5)
+            first = self.book(self.unit, 4)
+            later.action_pickup()
+            earlier.action_pickup()
+        with self.at(3):
+            self.units._reassess()
+            self.unit._set(discrepancy=True)
+            result = self.service.dashboard({})
+            panels = {p["key"]: p for p in result["panels"]}
+            self.assertEqual([r["id"] for r in panels["late"]["rows"]],
+                             [earlier.line_ids.id, later.line_ids.id])
+            self.assertEqual([r["id"] for r in panels["critical"]["rows"]],
+                             [first.conflict_ids.id, second.conflict_ids.id])
+            self.assertEqual(result["distribution"]["Unverified / exception"], 1)
+            self.assertEqual(result["distribution"]["On rent"], 1)
+            self.assertEqual(self.cards()["overdue"], 2)
+            self.assertEqual(self.service.drill({}, "late", earlier.line_ids.id)["res_id"], earlier.id)
+
+    def test_archive_and_export_cells(self):
+        self.manager.write({"group_ids": [Command.link(self.env.ref("base.group_allow_export").id)]})
+        self.projector.name = "=1+1"
+        self.projector.categ_id = self.env["product.category"].create({"name": "Projection"})
+        filters = {"category": self.projector.categ_id.id}
+        with self.at(2):
+            self.unit.active = False
+        with self.at(4):
+            self.assertEqual(self.cards(filters)["total"], 1)
+            result = self.service.dashboard(filters, "utilization")
+            self.assertEqual(result["count"], 2)
+            self.assertAlmostEqual(result["summary"]["eligible"], 6, delta=.02)
+            text = self.service.export_csv(filters, "utilization")
+            rows = list(csv.reader(io.StringIO(text)))
+            self.assertEqual(rows[1][2], "'=1+1")
+            self.assertEqual(rows[2][2], "'=1+1")
+            self.alt._set(readiness="retired")
+            self.assertEqual(self.cards(filters)["total"], 0)
+            self.assertIsNone(self.service.dashboard(filters, "utilization")["summary"]["utilization"])
