@@ -1,7 +1,7 @@
 """Manager-only, read-only rental analytics. No caller-provided model or domain."""
 import csv
-from collections import Counter, defaultdict
-from datetime import UTC, timedelta
+from collections import Counter
+from datetime import timedelta
 from io import StringIO
 from zoneinfo import ZoneInfo
 
@@ -54,7 +54,7 @@ class Scope:
             self.filters.pop("start", None)
             self.filters.pop("end", None)
         self.options = {}
-        period(self.filters, self.now, self.zone)
+        self.bounds = period(self.filters, self.now, self.zone)
         companies = self.select("company", env.companies)
         domain = [("company_id", "in", companies.ids)]
         warehouses = self.select("warehouse", env["stock.warehouse"].with_context(active_test=False).search(domain))
@@ -153,9 +153,11 @@ class Scope:
         if r._name == "gt.rental.booking":
             risk = self.risks.get(r.id)
             units = r.line_ids.equipment_id
-            status = dict(LEVELS)[risk.severity] + " · " + risk.primary_reason if risk else "No recorded risk"
-            return [r.name, r.partner_id.name, stamp(r.pickup_at) + " → " + stamp(r.return_at),
-                    r.warehouse_id.name, f"{len(self.ready.intersection(units.ids))}/{len(units)} ready",
+            selected = units & self.units
+            status = (dict(LEVELS)[risk.severity] + " · " + risk.primary_reason.replace("_", " ").lower()
+                      if risk else "No recorded risk in scope")
+            return [r.name, self.customers.get(r.partner_id.id), stamp(r.pickup_at) + " → " + stamp(r.return_at),
+                    r.warehouse_id.name, f"{len(units)} required · {len(self.ready.intersection(selected.ids))}/{len(selected)} ready in scope",
                     status, r.user_id.name]
         u = r.equipment_id
         label = f"{u.reference} · {u.lot_id.name}"
@@ -165,18 +167,19 @@ class Scope:
             if r.return_at < self.now:
                 when = f"{(self.now-r.return_at).total_seconds()/60:.1f} min overdue"
             eta = stamp(r.expected) if r.expected and r.expected > self.now else "Unknown"
-            return [label, r.booking_id.name, r.booking_id.partner_id.name, "On rent since " + stamp(r.picked_at),
+            return [label, r.booking_id.name, self.customers.get(r.booking_id.partner_id.id), "On rent since " + stamp(r.picked_at),
                     when + " · " + stamp(r.return_at), "Revised ETA: " + eta]
         if r._name == "gt.rental.conflict":
             return [label, r.booking_id.name, dict(LEVELS)[r.severity], stamp(r.pickup_at),
-                    "Ready: " + stamp(r.projected), r.impact, r.primary_reason,
+                    "Ready: " + stamp(r.projected), r.impact, r.primary_reason.replace("_", " ").lower(),
                     r.owner_id.name or "Unassigned", "Acknowledged" if r.state == "ack" else "Open"]
         checks = r._current().filtered("mandatory")
         eta = r.revised or r.estimate
-        return [label, r.state, "Returned " + stamp(r.returned_at) if r.returned_at else "Opening",
+        state = dict(r._fields["state"]._description_selection(self.env))[r.state]
+        return [label, state, "Returned " + stamp(r.returned_at) if r.returned_at else "Opening",
                 f"{r.minutes} min target", ("Expired " if eta <= self.now else "Estimate ") + stamp(eta),
                 f"{len(checks.filtered(lambda c: c.result == 'pass'))}/{len(checks)} mandatory",
-                r.technician_id.name or "Unassigned", r.outcome, (r.hold_reason or "")[:160],
+                r.technician_id.name or "Unassigned", "Inspection " + r.outcome, (r.hold_reason or "")[:160],
                 "Next affected pickup: " + stamp(self.next_pickup[u.id]) if u.id in self.next_pickup else ""]
 
 
@@ -208,6 +211,11 @@ class Analytics(models.AbstractModel):
             return dict(data, summary=summary, columns=columns, count=len(rows),
                         rows=[list(r.values()) for r in rows[page*40:page*40+40]])
         sets = scope.live()
+        bookings = (sets["due"][:4] | sets["pickups"][:4] |
+                    sets["late"][:4].booking_id | sets["out"][:4].booking_id)
+        partners = self.env["res.partner"].with_context(active_test=False).search(
+            [("id", "in", bookings.partner_id.ids)])
+        scope.customers = {p.id: p.name for p in partners}
         metrics = Performance(scope)
         return dict(data, distribution=scope.distribution, monitor=scope.monitor,
                     cards=[dict(key=k, label=LABELS[k], count=len(sets[k])) for k in list(LABELS)[:8]],

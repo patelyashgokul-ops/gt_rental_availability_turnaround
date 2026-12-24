@@ -107,7 +107,7 @@ def turnaround_totals(rows):
 class Performance:
     def __init__(self, scope):
         self.scope = scope
-        self.start, self.end = period(scope.filters, scope.now, scope.zone)
+        self.start, self.end = scope.bounds
         self.stop = min(self.end, scope.now)
 
     def local(self, value):
