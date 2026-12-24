@@ -17,6 +17,9 @@ UNKNOWN = "Availability uncertain — equipment has not been returned and no rel
 
 
 def booking_scope(env):
+    if env.su:
+        # Match ORM search semantics. The system user need not have rental groups.
+        return Domain.TRUE
     # Odoo evaluates record-rule domains under sudo. Embed the reader's
     # actual booking restrictions before that evaluation.
     return Domain('booking_id', 'any', env['gt.rental.booking']._access_domain('read'))

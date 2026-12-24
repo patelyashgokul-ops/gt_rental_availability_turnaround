@@ -75,7 +75,7 @@ class Scope:
         return records.browse(selected) if selected else records
 
     def search(self, model, domain, order=None):
-        if model == "turnaround":
+        if model == "turnaround" and not self.env.su:
             domain = Domain(domain) & (Domain("source", "=", "opening") | (
                 booking_scope(self.env) & Domain("line_id", "any",
                                                   self.env["gt.rental.booking.line"]._access_domain("read"))))
