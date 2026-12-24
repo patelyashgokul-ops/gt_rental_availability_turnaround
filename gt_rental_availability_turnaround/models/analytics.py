@@ -1,7 +1,7 @@
 """Manager-only, read-only rental analytics. No caller-provided model or domain."""
 import csv
 from collections import Counter
-from datetime import timedelta
+from datetime import UTC, timedelta
 from io import StringIO
 from zoneinfo import ZoneInfo
 
@@ -205,6 +205,7 @@ class Analytics(models.AbstractModel):
         if type(page) is not int or not 0 <= page <= 1000000 or type(report) is not str:
             raise ValidationError(_("Invalid report request."))
         data = dict(filters=scope.filters, options=scope.options, snapshot=scope.stamp(scope.now),
+                    today=scope.now.replace(tzinfo=UTC).astimezone(scope.zone).date().isoformat(),
                     zone=scope.zone.key, exportable=self._exportable())
         if report:
             summary, columns, rows = self._report(scope, report, group)

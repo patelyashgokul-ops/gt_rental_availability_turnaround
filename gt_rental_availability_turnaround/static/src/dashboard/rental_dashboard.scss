@@ -80,6 +80,7 @@
         tr + tr { margin-top: 18px; }
     }
     @media (max-width: 760px) {
+        main { padding-top: 36px; }
         .gt_grid, .gt_chart { grid-template-columns: 1fr; }
         .gt_cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .gt_box { padding: 12px; }

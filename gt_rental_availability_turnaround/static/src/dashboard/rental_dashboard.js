@@ -86,6 +86,11 @@ export class RentalDashboard extends Component {
         } else {
             filters[key] = value;
         }
+        if (key === "period" && value === "custom") {
+            const today = this.s.data.today;
+            filters.start = today;
+            filters.end = today;
+        }
         if (filters.period === "custom" && (!filters.start || !filters.end)) {
             this.request++;
             this.s.loading = false;
