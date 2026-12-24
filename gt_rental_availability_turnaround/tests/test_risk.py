@@ -317,6 +317,10 @@ class TestRisk(OperationalCase):
         self.assertEqual(set((a|b).conflict_ids.mapped('primary_reason')),
                          {'RESERVATION_INTEGRITY_CONFLICT'})
 
+        with self.at(5):
+            self.reject(a.action_pickup)
+            self.position(self.unit, self.ready)
+
     def test_revision_guards_and_policy(self):
         b = self.book(offset=5)
         start = self.now+timedelta(hours=6)

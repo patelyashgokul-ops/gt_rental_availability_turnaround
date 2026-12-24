@@ -227,11 +227,21 @@ class Dispatch(models.Model):
             now = fields.Datetime.now()
             if self.state != "confirmed" or not self.line_ids or not self.pickup_at <= now < self.return_at:
                 raise ValidationError(_("Pickup requires a confirmed booking within its rental period."))
+            # Recheck committed intervals, including reservations hidden from the operator.
+            # Keep the original duration even if the live policy has since changed.
+            if any(not line.blocked_end for line in self.line_ids):
+                raise ValidationError(_("Verify the committed preparation period before pickup."))
+            conflicts = self.env["gt.rental.planning"]._conflicts(
+                self.line_ids.equipment_id, self.pickup_at, max(self.line_ids.mapped("blocked_end")), now)
             for line in self.line_ids.sorted(lambda l: l.equipment_id.id):
+                if (line.blocked_start != self.pickup_at or not line.snapshot
+                        or line.blocked_end != self.return_at + timedelta(minutes=line.minutes)
+                        or any(other.id != line.id and (other.return_at <= now or other.blocked_start < line.blocked_end)
+                               for other in conflicts[line.equipment_id.id])):
+                    raise ValidationError(_("Resolve conflicting reservations before pickup."))
                 e = line.equipment_id
                 if (not e.active or not e.enrolled or e.readiness != "ready" or not e.last_ready_at
-                        or e.hold_reason or e.task_id or e.allocation_id or e.discrepancy or line.picked_at
-                        or not line.snapshot):
+                        or e.hold_reason or e.task_id or e.allocation_id or e.discrepancy or line.picked_at):
                     raise ValidationError(_("%s is not cleared for pickup.", e.reference))
                 c = e._config()
                 ml = transfer(e, c.ready_id, c.custody_id, self.name)
