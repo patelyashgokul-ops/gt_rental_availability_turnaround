@@ -1,0 +1,125 @@
+<templates xml:space="preserve">
+<t t-name="gt_rental_availability_turnaround.Dashboard">
+    <div class="o_action gt_center overflow-auto" t-ref="this.root">
+        <main>
+            <t t-set="d" t-value="this.s.data"/>
+            <t t-set="filters" t-value="this.s.filters"/>
+            <header class="d-flex flex-wrap align-items-center gap-2">
+                <div class="me-auto">
+                    <button t-if="this.s.report" class="btn btn-link p-0" t-on-click="() => this.open('')">← Operations center</button>
+                    <h1 t-esc="this.reports[this.s.report] || 'Rental Operations Center'"/>
+                    <span t-if="d" class="text-muted">Snapshot · <t t-esc="d.snapshot"/> · <t t-esc="d.zone"/></span>
+                </div>
+                <button class="btn btn-primary" t-on-click="() => this.load()" t-att-disabled="this.s.loading"><i class="fa fa-refresh me-1"/> Refresh</button>
+            </header>
+            <div t-if="d" class="gt_filters">
+                <label t-foreach="this.dimensions" t-as="key" t-key="key">
+                    <span t-esc="key"/>
+                    <select class="form-select" t-att-name="key" t-on-change="(ev) => this.change(key, ev.target.value)">
+                        <option value="0" t-att-selected="!filters[key]" t-esc="key === 'company' ? 'All active companies' : 'All'"/>
+                        <option t-foreach="d.options[key]" t-as="opt" t-key="opt[0]" t-att-value="opt[0]" t-att-selected="filters[key] === opt[0]" t-esc="opt[1]"/>
+                    </select>
+                </label>
+                <label>Performance period
+                    <select name="period" class="form-select" t-on-change="(ev) => this.change('period', ev.target.value)">
+                        <option t-foreach="this.periods" t-as="p" t-key="p" t-att-value="p" t-att-selected="filters.period === p" t-esc="this.periods[p]"/>
+                    </select>
+                </label>
+                <t t-if="filters.period === 'custom'">
+                    <label t-foreach="['start','end']" t-as="k" t-key="k"><span t-esc="k"/>
+                        <input type="date" class="form-control" t-att-name="k" t-att-value="filters[k] || ''" t-on-change="(ev) => this.change(k, ev.target.value)"/>
+                    </label>
+                </t>
+            </div>
+            <p t-if="this.s.loading" role="status" class="p-4"><i class="fa fa-spinner fa-spin me-2"/>Loading rental operations…</p>
+            <div t-elif="this.s.error" role="alert" class="alert alert-warning">
+                <p>Unable to load the selection. Check both dates, company access and manager permissions.</p>
+                <button class="btn btn-secondary" t-on-click="() => this.load(0)">Retry</button>
+                <button class="btn btn-link" t-on-click="() => this.reset()">Reset filters</button>
+            </div>
+            <t t-elif="d">
+                <t t-if="!this.s.report">
+                    <h2>Live operations <small>As of now</small></h2>
+                    <div class="gt_cards">
+                        <button t-foreach="d.cards" t-as="card" t-key="card.key" t-attf-class="gt_box gt_{{card.key}}" t-on-click="() => this.drill(card.key)">
+                            <span t-esc="card.label"/><strong t-esc="this.format(card.count)"/>
+                        </button>
+                    </div>
+                    <p class="mt-2 text-muted">Ready equipment still needs a date check in Availability. Opening a list refreshes its live count.</p>
+                    <p t-if="!d.cards[0].count" class="alert alert-info">No active enrolled equipment matches this scope.</p>
+                    <div class="gt_box gt_monitor">
+                        <button class="btn btn-link p-0" t-on-click="() => this.drill('unresolved')"><t t-esc="d.unresolved"/> unresolved conflicts</button>
+                        <span>Latest equipment check · <t t-esc="d.monitor.last"/></span>
+                        <span t-if="d.monitor.stale || d.monitor.pending" class="text-warning fw-bold">Conflict data may be stale · <t t-esc="d.monitor.stale"/> overdue checks · <t t-esc="d.monitor.pending"/> pending</span>
+                    </div>
+                    <t t-foreach="[0,4]" t-as="offset" t-key="offset">
+                        <h2 t-esc="offset ? 'Operations queue' : 'Needs attention'"/>
+                        <p t-if="offset" class="text-muted">Pickups in the next 24 hours and all outstanding returns, earliest first.</p>
+                        <div class="gt_grid">
+                            <section class="gt_box" t-foreach="d.panels.slice(offset,offset+4)" t-as="panel" t-key="panel.key">
+                                <div class="d-flex align-items-baseline gap-2">
+                                    <h3 class="me-auto"><t t-esc="panel.label"/> · <t t-esc="panel.count"/></h3>
+                                    <button t-if="panel.count" class="btn btn-link p-0" t-on-click="() => this.drill(panel.key)">View all</button>
+                                </div>
+                                <div t-if="!panel.count" class="text-muted">No matching records</div>
+                                <button class="gt_row" t-foreach="panel.rows" t-as="row" t-key="row.id" t-on-click="() => this.drill(panel.key,row.id)">
+                                    <t t-foreach="row.values" t-as="item" t-key="item_index"><span t-if="item" t-esc="item"/></t>
+                                </button>
+                            </section>
+                        </div>
+                    </t>
+                    <h2>Equipment distribution</h2>
+                    <section class="gt_box gt_distribution">
+                        <div t-foreach="d.distribution" t-as="state" t-key="state">
+                            <span t-esc="state"/> <strong t-esc="d.distribution[state]"/>
+                            <progress t-att-max="d.cards[0].count || 1" t-att-value="d.distribution[state]"/>
+                        </div>
+                    </section>
+                </t>
+                <h2>Performance <small t-esc="filters.period === 'custom' ? filters.start + ' – ' + filters.end : this.periods[filters.period]"/></h2>
+                <div t-att-class="this.s.report ? '' : 'gt_grid'">
+                    <section class="gt_box" t-foreach="this.summaries" t-as="summary" t-key="summary.key">
+                        <h3 t-esc="summary.title"/>
+                        <div class="gt_metric" t-foreach="summary.metrics" t-as="m" t-key="m.label">
+                            <span t-esc="m.label"/><strong t-esc="m.text"/>
+                        </div>
+                        <p t-if="summary.values.coverage === 'Incomplete'">Utilization unavailable. Historical coverage is incomplete.</p>
+                        <div t-foreach="summary.values.outcomes || {}" t-as="outcome" t-key="outcome" class="gt_metric">
+                            <span t-esc="outcome"/><strong t-esc="summary.values.outcomes[outcome]"/>
+                        </div>
+                        <button t-if="!this.s.report" class="btn btn-link px-0" t-on-click="() => this.open(summary.key)">Open report →</button>
+                    </section>
+                </div>
+                <section t-if="!this.s.report || this.s.report === 'turnaround'" class="gt_box mt-3">
+                    <h3>Elapsed turnaround vs committed target · minutes</h3>
+                    <p t-if="!this.chart.length">No completed return tasks with verified targets during this period.</p>
+                    <div t-foreach="this.chart" t-as="r" t-key="r.bucket" class="gt_chart">
+                        <strong><t t-esc="r.bucket"/> · <t t-esc="r.valid"/> tasks</strong>
+                        <div><i t-attf-style="width: {{r.actualWidth}}%"/><i t-attf-style="width: {{r.targetWidth}}%"/></div>
+                        <span>Actual <t t-esc="this.format(r.actual)"/> · Target <t t-esc="this.format(r.target)"/></span>
+                    </div>
+                </section>
+                <section t-if="this.s.report" class="gt_box mt-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        <h3 class="me-auto">Details · <t t-esc="d.count"/></h3>
+                        <select t-if="this.s.report === 'utilization'" class="form-select w-auto" aria-label="Group by" t-on-change="(ev) => this.groupBy(ev.target.value)">
+                            <option value="">Equipment</option>
+                            <option t-foreach="this.dimensions.slice(0,4)" t-as="k" t-key="k" t-att-selected="this.s.group === k" t-att-value="k" t-esc="k"/>
+                        </select>
+                        <button t-if="d.exportable &amp;&amp; d.count" class="btn btn-secondary" t-on-click="this.exportRows">Export CSV</button>
+                        <button t-if="this.s.page" class="btn btn-secondary" t-on-click="() => this.load(this.s.page-1)">Previous</button>
+                        <button t-if="(this.s.page+1)*40 &lt; d.count" class="btn btn-secondary" t-on-click="() => this.load(this.s.page+1)">Next</button>
+                    </div>
+                    <p t-if="!d.count">No matching history for this reporting period.</p>
+                    <table t-else="" class="table table-sm">
+                        <thead><tr><th t-foreach="d.columns" t-as="col" t-key="col" t-esc="col"/></tr></thead>
+                        <tbody><tr t-foreach="d.rows" t-as="row" t-key="row_index">
+                            <td t-foreach="row" t-as="cell" t-key="cell_index" t-att-data-label="d.columns[cell_index]" t-esc="this.format(cell)"/>
+                        </tr></tbody>
+                    </table>
+                </section>
+            </t>
+        </main>
+    </div>
+</t>
+</templates>

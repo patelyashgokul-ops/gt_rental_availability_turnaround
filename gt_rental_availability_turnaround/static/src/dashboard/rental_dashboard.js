@@ -1,4 +1,4 @@
-import { Component, onMounted, proxy, useProps } from "@odoo/owl";
+import { Component, onMounted, proxy, signal, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
@@ -26,6 +26,7 @@ const definitions = {
 export class RentalDashboard extends Component {
     static template = "gt_rental_availability_turnaround.Dashboard";
     props = useProps(standardActionServiceProps);
+    root = signal.ref();
 
     setup() {
         this.orm = useService("orm");
@@ -98,7 +99,17 @@ export class RentalDashboard extends Component {
         this.s.report = report;
         this.s.group = "";
         this.load(0);
-        this.root?.scrollTo(0, 0);
+        this.root()?.scrollTo(0, 0);
+    }
+
+    reset() {
+        this.s.filters = { company: user.activeCompany.id, period: "month" };
+        this.load(0);
+    }
+
+    groupBy(value) {
+        this.s.group = value;
+        this.load(0);
     }
 
     async drill(key, id = 0) {
