@@ -11,7 +11,7 @@ _leg = ContextVar("rental_leg", default=None)
 
 def inventory(env):
     if not env.su and not env.user.has_group("stock.group_stock_user"):
-        raise AccessError(_("Inventory User access is required."))
+        raise AccessError(env._("Inventory User access is required."))
 
 
 def managed(lots):
@@ -32,7 +32,7 @@ def verify(line, unit, src, dst, done=True):
             or any(r.product_id != unit.product_id or r.uom_id != unit.product_id.uom_id for r in (line, move))
             or any(r.company_id != unit.company_id or r.location_id != src or r.location_dest_id != dst
                    or done and r.state != "done" for r in (line, move, picking))):
-        raise ValidationError(_("Incomplete or inconsistent serial transfer for %s.", unit.reference))
+        raise ValidationError(unit.env._("Incomplete or inconsistent serial transfer for %s.", unit.reference))
 
 
 def transfer(unit, src, dst, origin):
@@ -41,7 +41,7 @@ def transfer(unit, src, dst, origin):
     op = unit.warehouse_id.int_type_id
     if (not op or not op.active or op.code != "internal" or op.warehouse_id != unit.warehouse_id
             or op.company_id != unit.company_id or not op.use_existing_lots):
-        raise ValidationError(_("Configure a warehouse internal operation supporting existing serials."))
+        raise ValidationError(unit.env._("Configure a warehouse internal operation supporting existing serials."))
     clean = unit.with_context({"allowed_company_ids": unit.company_id.ids})
     route = dict(location_id=src.id, location_dest_id=dst.id, company_id=unit.company_id.id,
                  picking_type_id=op.id, origin=origin)
@@ -52,11 +52,11 @@ def transfer(unit, src, dst, origin):
     try:
         move._action_confirm(merge=False)
         if move.move_line_ids or move._update_reserved_quantity(1, src, lot_id=unit.lot_id, strict=True) != 1:
-            raise ValidationError(_("Cannot reserve the allocated serial."))
+            raise ValidationError(unit.env._("Cannot reserve the allocated serial."))
         line = move.move_line_ids
         verify(line, unit, src, dst, False)
         if picking.button_validate() is not True:
-            raise ValidationError(_("Unexpected validation action. Check backorders and operation settings."))
+            raise ValidationError(unit.env._("Unexpected validation action. Check backorders and operation settings."))
         verify(line, unit, src, dst)
         unit._require_stock(dst)
         return line.with_env(unit.env)

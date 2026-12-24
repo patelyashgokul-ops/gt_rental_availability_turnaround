@@ -264,7 +264,7 @@ class Decision(models.TransientModel):
         self.ensure_one()
         self.check_access('read')
         self._check_scope()
-        explain(self.reason)
+        explain(self.env, self.reason)
         if self.mode != 'propose':
             authorize(self.env, True)
         with self.env.cr.savepoint():

@@ -18,9 +18,9 @@ def clean(records):
     return records.with_context({"allowed_company_ids": records.env.companies.ids})
 
 
-def explain(reason):
+def explain(env, reason):
     if not isinstance(reason, str) or len(reason.strip()) < 5 or not any(c.isalpha() for c in reason):
-        raise ValidationError(_("Describe the reason in at least five characters."))
+        raise ValidationError(env._("Describe the reason in at least five characters."))
 
 
 def window(model, name, domain):
@@ -413,7 +413,7 @@ class Task(models.Model):
 
     def action_fail(self, reason):
         self._lock(("pending", "work", "verify"))
-        explain(reason)
+        explain(self.env, reason)
         self.equipment_id._event("failed", self.state, "hold", task=self, reason=reason)
         self._hold(reason)
         return True
@@ -421,7 +421,7 @@ class Task(models.Model):
     def action_correct(self, reason):
         with self.env.cr.savepoint():
             self._lock(("hold",), True)
-            explain(reason)
+            explain(self.env, reason)
             self._transition("work", "corrective", reason, attempt=self.attempt+1, outcome="pending",
                              started_at=fields.Datetime.now(), submitted_by=False, submitted_at=False, hold_reason=False)
             self.equipment_id._set(readiness="turnaround" if self.line_id else "unverified",
@@ -456,7 +456,7 @@ class Task(models.Model):
                 raise ValidationError(_("Verify custody and inspection evidence."))
             early = fields.Datetime.now() < self.estimate
             if early:
-                explain(reason)
+                explain(self.env, reason)
             c = e._config()
             ml = None
             if self.line_id:
@@ -508,7 +508,7 @@ class CheckLine(models.Model):
                 or result == "na" and self.mandatory):
             raise ValidationError(_("Record a valid result on a new item in this attempt."))
         if result == "fail" or self.result_type == "notes":
-            explain(notes)
+            explain(self.env, notes)
         clean(self).sudo().write(dict(result=result, notes=notes, evidence=evidence,
                                       at=fields.Datetime.now(), technician_id=self.env.uid))
         if result == "fail":
