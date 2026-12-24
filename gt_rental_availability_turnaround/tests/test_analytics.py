@@ -5,7 +5,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError
 
 from ..models.analytics import safe_cell
 from ..models.performance import occupancy, period
@@ -200,3 +200,80 @@ class TestAnalytics(OperationalCase):
         self.assertNotIn(reference, str(result))
         self.assertEqual(result["unresolved"], 0)
         self.assertEqual(result["performance"]["conflicts"]["detected"], 0)
+
+    def test_boundaries_and_read_only(self):
+        self.now = self.unit.enrolled_at.replace(hour=0, minute=0, second=0) + timedelta(days=1)
+        day = self.now.date().isoformat()
+        filters = dict(period="custom", start=day, end=day)
+        with self.at(-1):
+            self.ready_units(self.units)
+            booking = self.book(self.units, -1, 30)
+            booking.action_pickup()
+        with self.at(0):
+            booking.action_return(booking.line_ids[:1].ids, "good")
+        with self.at(24):
+            booking.action_return(booking.line_ids[1:].ids, "good")
+        with self.at(25):
+            self.units._set(risk_dirty=True)
+            def evidence():
+                return (self.units.mapped("reservation_revision"), self.units.mapped("checked_at"),
+                        self.env["stock.move"].search_count([]), self.env["gt.rental.event"].search_count([]))
+            before = evidence()
+            result = self.service.dashboard(filters)
+            self.assertEqual(evidence(), before)
+            self.assertEqual(result["monitor"]["pending"], 2)
+            self.assertEqual(result["monitor"]["stale"], 2)
+            util = result["performance"]["utilization"]
+            self.assertEqual((util["actual"], util["eligible"], util["utilization"]), (24,48,50))
+            self.assertEqual(util["completed"], 1)
+            self.assertEqual(result["performance"]["returns"]["count"], 1)
+            self.assertEqual(result["performance"]["turnaround"]["count"], 0)
+            self.assertIsNone(result["performance"]["turnaround"]["rate"])
+            self.assertEqual(result["panels"][1]["count"], 1)
+
+    def test_revisions_and_workspace(self):
+        self.ready_units(self.units)
+        issue = self.book()
+        planned = self.book(offset=4)
+        check = self.env["gt.rental.check"].create(dict(warehouse_id=self.wa.id, pickup_at=planned.pickup_at,
+            return_at=planned.return_at, product_id=self.projector.id))
+        check.action_search()
+        result = check.result_ids.filtered(lambda r: r.equipment_id == self.unit)
+        self.assertTrue(result.ready_now)
+        self.assertEqual(result.status, "RESERVATION_CONFLICT")
+        self.assertEqual(result.next_pickup, planned.pickup_at)
+        issue.action_pickup()
+        decisions = self.as_role(self.env["gt.rental.decision"], self.manager)
+        def revise(mode, **kwargs):
+            decisions.create(dict(booking_id=planned.id, mode=mode, original_pickup=planned.pickup_at,
+                original_return=planned.return_at, reason="Customer agreed change", agreed=True,
+                version=len(planned.sudo().revision_ids), **kwargs)).action_apply()
+        with self.at(3):
+            issue.action_return(issue.line_ids.ids, "good")
+            self.assertEqual(self.service.dashboard({})["unresolved"], 1)
+            revise("move", start=self.now+timedelta(hours=7), stop=self.now+timedelta(hours=9))
+            self.assertEqual(self.service.dashboard({})["unresolved"], 0)
+            self.unit.task_id.action_fail("Inspection failure")
+            self.assertEqual(self.cards()["hold"], 1)
+            revise("replace", line_id=planned.line_ids.id, replacement_id=self.alt.id)
+            data = self.service.dashboard({})
+            self.assertEqual(data["performance"]["conflicts"]["outcomes"],
+                             {"Equipment replaced":1, "Booking rescheduled":1})
+            self.assertEqual(data["unresolved"], 0)
+            for u, expected in [(self.unit, 0), (self.alt, 1)]:
+                panels = self.service.dashboard({"equipment":u.id})["panels"]
+                self.assertEqual(panels[4]["count"], expected)
+            self.assertEqual(self.service.dashboard({},"utilization")["summary"]["actual"], 3)
+
+    def test_bounded_pickups_and_action(self):
+        self.ready_units()
+        records = [self.book(offset=h, duration=1) for h in (18, 14, 10, 6, 2)]
+        data = self.service.dashboard({})
+        panel = data["panels"][4]
+        self.assertEqual((panel["count"], len(panel["rows"])), (5,4))
+        self.assertEqual([r["id"] for r in panel["rows"]], [b.id for b in reversed(records[1:])])
+        self.assertEqual(self.service.drill({}, "pickups", records[-1].id)["res_id"], records[-1].id)
+        self.reject(self.service.drill, {}, "out", records[-1].id)
+        self.assertEqual(self.unit.readiness, "ready")
+        self.assertEqual(self.env.ref("gt_rental_availability_turnaround.action_center_dashboard").tag,
+                         "gt_rental_availability_turnaround.dashboard")
