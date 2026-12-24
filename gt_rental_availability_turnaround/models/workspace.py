@@ -39,6 +39,8 @@ class Check(models.TransientModel):
     def _search_units(self):
         self.ensure_one()
         self.check_access("write")
+        if not self.return_at or self.return_at <= fields.Datetime.now():
+            raise ValidationError(_("Choose a return time in the future."))
         if self.required_units < 1 or self.warehouse_id.company_id != self.company_id:
             raise ValidationError(_("Select a matching warehouse and request at least one unit."))
         domain = [("company_id", "=", self.company_id.id), ("warehouse_id", "=", self.warehouse_id.id)]

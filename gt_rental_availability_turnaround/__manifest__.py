@@ -1,6 +1,6 @@
 {
     "name": "Rental Availability & Turnaround",
-    "version": "20.0.5.0.1",
+    "version": "20.0.6.0.0",
     "category": "Supply Chain/Inventory",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
@@ -8,7 +8,7 @@
     "price": 129,
     "currency": "USD",
     "summary": "Plan serialized rentals, verify returns and track fleet performance",
-    "description": "Manage equipment identity, warehouse locations, elapsed preparation times and reusable inspection templates.",
+    "description": "Reserve individual serials, record internal stock transfers and partial returns, verify inspections, resolve pickup conflicts and report on fleet use.",
     "depends": ["mail", "product", "stock", "sale_stock"],
     "data": [
         "security/groups.xml",

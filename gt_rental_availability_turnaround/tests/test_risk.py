@@ -181,6 +181,8 @@ class TestRisk(OperationalCase):
         q._update_available_quantity(self.projector,self.ready,-1,lot_id=self.unit.lot_id)
         self.unit.action_reconcile()
         c = b.conflict_ids
+        self.unit.action_reconcile()
+        self.assertEqual(len(self.unit.event_ids.filtered(lambda event: event.kind == 'discrepancy')), 1)
         self.assertEqual(c.primary_reason,'PHYSICAL_STOCK_DISCREPANCY')
         self.assertEqual(c.severity,'2')
         self.assertFalse(c.known)

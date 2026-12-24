@@ -251,7 +251,7 @@
         <field name="view_mode">list,form</field>
         <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Assign three internal locations to a warehouse</p></field>
     </record>
-    <menuitem id="menu_root" name="Rental Operations" groups="group_user" sequence="45"/>
+    <menuitem id="menu_root" name="Rental Operations" web_icon="gt_rental_availability_turnaround,static/description/icon.png" groups="group_user" sequence="45"/>
     <menuitem id="menu_configuration" name="Configuration" parent="menu_root" sequence="30"/>
     <menuitem id="menu_equipment" parent="menu_root" action="action_equipment" sequence="10"/>
     <menuitem id="menu_rule" parent="menu_configuration" action="action_rule" sequence="20"/>

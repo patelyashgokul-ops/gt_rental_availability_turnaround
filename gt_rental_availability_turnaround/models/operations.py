@@ -66,6 +66,10 @@ class Unit(models.Model):
             serialize(self)
             if not vals["active"] and any(e.allocation_id or e.task_id or e.discrepancy for e in self):
                 raise ValidationError(_("Resolve active operations before archiving."))
+            # Hidden commitments must protect the serial without revealing their customer.
+            if not vals["active"] and self.env["gt.rental.booking.line"].sudo().search_count([
+                    ("equipment_id", "in", self.ids), ("booking_id.state", "=", "confirmed")], limit=1):
+                raise ValidationError(_("Resolve confirmed reservations before archiving equipment."))
             previous = {e.id: e.active for e in self if e.enrolled}
             result = super().write(vals)
             for unit in self:
@@ -121,6 +125,9 @@ class Unit(models.Model):
             if not self.enrolled:
                 raise ValidationError(_("Enroll equipment first."))
             if not self.env["gt.rental.planning"]._positions(self, operational=True)[self.id]:
+                if self.discrepancy:
+                    self._reassess()
+                    return True
                 self._set(discrepancy=True)
                 self._event("discrepancy", self.readiness, "quarantine", self.allocation_id, self.task_id)
             elif self.discrepancy:
@@ -240,7 +247,8 @@ class Dispatch(models.Model):
             self._lock()
             if (self.state not in ("rent", "partial") or not isinstance(ids, list) or not ids
                     or not all(type(i) is int for i in ids) or len(set(ids)) != len(ids)
-                    or not set(ids) <= set(self.line_ids.ids) or condition not in dict(CONDITION)):
+                    or not set(ids) <= set(self.line_ids.ids) or not isinstance(condition, str)
+                    or condition not in dict(CONDITION)):
                 raise ValidationError(_("Select outstanding serials from this booking and a valid condition."))
             now = fields.Datetime.now()
             for line in self.line_ids.browse(ids).sorted(lambda l: l.equipment_id.id):
@@ -526,8 +534,8 @@ class Operation(models.TransientModel):
                             required=True)
     company_id = fields.Many2one("res.company", required=True, default=lambda s: s.env.company)
     booking_id = fields.Many2one("gt.rental.booking")
-    customer_id = fields.Many2one(related="booking_id.partner_id")
-    return_at = fields.Datetime(related="booking_id.return_at")
+    customer_id = fields.Many2one(related="booking_id.partner_id", compute_sudo=False)
+    return_at = fields.Datetime(related="booking_id.return_at", compute_sudo=False)
     line_ids = fields.Many2many("gt.rental.booking.line")
     condition = fields.Selection(CONDITION)
     task_id = fields.Many2one("gt.rental.turnaround")
@@ -536,6 +544,17 @@ class Operation(models.TransientModel):
     result = fields.Selection([("pass", "Passed"), ("fail", "Failed"), ("na", "Not applicable")])
     notes = fields.Text()
     evidence = fields.Binary(attachment=False)
+
+    @api.constrains("company_id", "booking_id", "line_ids", "task_id", "check_id")
+    def _check_operation_scope(self):
+        for wizard in self:
+            for records in (wizard.booking_id, wizard.line_ids, wizard.task_id, wizard.check_id):
+                if records:
+                    records.check_access("read")
+                    if records.company_id != wizard.company_id:
+                        raise ValidationError(_("Select records from the operation company."))
+            if wizard.line_ids and wizard.line_ids.booking_id != wizard.booking_id:
+                raise ValidationError(_("Select return lines from the current booking."))
 
     @api.model
     def default_get(self, names):

@@ -269,6 +269,8 @@ class Decision(models.TransientModel):
             authorize(self.env, True)
         with self.env.cr.savepoint():
             if self.mode == 'assign':
+                if not self.conflict_id or not self.owner_id:
+                    raise ValidationError(_('Select a conflict and a manager.'))
                 self.owner_id.check_access('read')
                 return self.conflict_id._manage(self.owner_id, self.reason)
             if self.mode in ('replace','move','noshow'):
@@ -277,7 +279,8 @@ class Decision(models.TransientModel):
                 return clean(self.booking_id)._revise(self)
             line, task = self.line_id, self.task_id
             if self.mode == 'expected':
-                line.ensure_one()
+                if not line:
+                    raise ValidationError(_('Select an issued allocation.'))
                 line.check_access('read')
                 serialize(line.booking_id)
                 unit = line.equipment_id
@@ -292,6 +295,8 @@ class Decision(models.TransientModel):
                 super(Allocation, line.sudo()).write(dict(expected=self.estimate))
                 task = None
             else:
+                if not task:
+                    raise ValidationError(_('Select a turnaround task.'))
                 publish = self.mode == 'publish'
                 task._lock(('pending','work','verify'), publish)
                 unit, line = task.equipment_id, task.line_id
