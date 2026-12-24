@@ -11,7 +11,7 @@ from odoo.http.retrying import retrying
 
 
 def run(env):
-    assert re.fullmatch(r"gt155_p03\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[36]\d+", env.cr.dbname)
     admin = env.ref("base.user_admin")
     admin.write({"group_ids": [Command.link(env.ref("stock.group_stock_user").id)]})
     uid = admin.id

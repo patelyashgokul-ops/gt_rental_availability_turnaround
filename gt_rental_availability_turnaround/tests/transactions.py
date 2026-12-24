@@ -1,4 +1,4 @@
-"""Run from Odoo shell only on a fresh, disposable gt155_p02 or gt155_p03 database."""
+"""Run from Odoo shell only on a fresh, disposable gt155_p02, gt155_p03 or gt155_p06 database."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
@@ -14,7 +14,7 @@ MODULE = "gt_rental_availability_turnaround."
 
 
 def run(env, resume=False):
-    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[236]\d+", env.cr.dbname)
     if resume:
         assert env["gt.rental.equipment"].search_count([]) == 2
         return races(env)
@@ -33,7 +33,7 @@ def run(env, resume=False):
 
 
 def races(env, benchmark_only=False, repeat=False):
-    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[236]\d+", env.cr.dbname)
     company = env.company
     warehouse = env["gt.rental.warehouse"].search([]).warehouse_id
     ready = env["gt.rental.warehouse"].search([]).ready_id
@@ -66,11 +66,13 @@ def races(env, benchmark_only=False, repeat=False):
     env.cr.execute("SHOW transaction_isolation")
     print("isolation", env.cr.fetchone(), flush=True)
     env.cr.commit()
-    cases = [(44, 0, 1, 1), (45, 10, 3, 1), (46, 20, 0, 2), (48, 30, 0, 1)]
+    cases = [(44, 0, 1, 1), (45, 10, 3, 1), (46, 20, 0, 2), (48, 30, 0, 1), (4, 40, 0, 1)]
     for case, offset, shift, count in ([] if benchmark_only else cases):
         env.cr.commit()  # discard the coordinator snapshot after worker commits
         env.invalidate_all()
         a, b = B.create([data(offset, ids[:count]), data(offset + shift, ids[:count][::-1])])
+        if case == 4:
+            assert a.line_ids.status == b.line_ids.status == "CONDITIONAL"
         if case == 48:
             a.with_user(uid).action_confirm()
         pair = [a.id, b.id]
@@ -85,6 +87,8 @@ def races(env, benchmark_only=False, repeat=False):
                 def attempt():
                     booking = local[B._name].browse(key)
                     attempts.append(booking.line_ids.mapped("status"))
+                    if case == 4 and len(attempts) == 1:
+                        assert attempts[-1] == ["CONDITIONAL"]
                     if len(attempts) == 1:
                         barrier.wait(timeout=60)
                     if case == 48 and key == pair[0]:
@@ -122,7 +126,7 @@ def races(env, benchmark_only=False, repeat=False):
         print("RACES PASSED", flush=True)
     env.cr.commit()
     env.invalidate_all()
-    if env.cr.dbname.startswith("gt155_p03"):
+    if env.cr.dbname.startswith(("gt155_p03", "gt155_p06")):
         return
     if repeat:
         return measure(env, base)
@@ -132,7 +136,7 @@ def races(env, benchmark_only=False, repeat=False):
 
 
 def benchmark(env, ids, data, base):
-    assert re.fullmatch(r"gt155_p0[23]\d+", env.cr.dbname)
+    assert re.fullmatch(r"gt155_p0[236]\d+", env.cr.dbname)
     # Synthetic completed history for read load only. Never create overdue live reservations.
     start = perf_counter()
     env.flush_all()

@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
 from uuid import uuid4
-from time import perf_counter
 import re
 
 from odoo import api, Command, fields
@@ -12,7 +11,7 @@ from odoo.http.retrying import retrying
 
 
 def run(env):
-    assert re.fullmatch(r'gt155_p04\d+', env.cr.dbname)
+    assert re.fullmatch(r'gt155_p0[46]\d+', env.cr.dbname)
     admin = env.ref('base.user_admin')
     admin.write(dict(group_ids=[Command.link(env.ref('stock.group_stock_user').id)]))
     config = env['gt.rental.warehouse'].search([])
@@ -101,6 +100,22 @@ def run(env):
     a,b = book(0,8),book(1,8)
     race('same replacement',[(decision(r,2),'action_apply',()) for r in (a,b)],{1})
     assert len((a|b).revision_ids)==1
+    replace, challenger = book(0, 30), book(2, 30, False)
+    race('replacement vs confirmation', [(decision(replace, 2), 'action_apply', ()),
+                                         (challenger, 'action_confirm', ())], {1})
+    assert (replace.line_ids.equipment_id == units[2]) != (challenger.state == 'confirmed')
+    policy = env['gt.rental.turnaround.rule'].search([('product_id', '=', False)])
+    policy.ensure_one()
+    pending = book(1, 40, False)
+    race('configuration vs confirmation', [(policy, 'write', ({'minutes': 75},)),
+                                           (pending, 'action_confirm', ())], {2})
+    with env.registry.cursor() as cr:
+        local = api.Environment(cr, admin.id, {})
+        line = pending.with_env(local).line_ids
+        assert line.booking_id.state == 'confirmed' and policy.with_env(local).minutes == 75
+        assert line.minutes in (60, 75) and line.blocked_end == line.return_at + timedelta(minutes=line.minutes)
+        print('Committed policy snapshot', line.minutes, 'current', policy.with_env(local).minutes, flush=True)
+    policy.minutes = 60
     c,d = book(0,15),book(0,20,False)
     race('reschedule vs confirmation',[(decision(c),'action_apply',()),(d,'action_confirm',())],{1})
     p = book(3,-1)
