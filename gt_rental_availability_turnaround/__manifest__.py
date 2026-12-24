@@ -1,6 +1,6 @@
 {
     "name": "Rental Availability & Turnaround",
-    "version": "20.0.4.0.0",
+    "version": "20.0.5.0.0",
     "category": "Supply Chain/Inventory",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
@@ -19,7 +19,11 @@
         "views/operations.xml",
         "views/booking.xml",
         "views/conflict.xml",
+        "views/dashboard.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["gt_rental_availability_turnaround/static/src/dashboard/*"],
+    },
     "application": True,
     "installable": True,
     "auto_install": False,

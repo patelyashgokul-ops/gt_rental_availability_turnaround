@@ -51,7 +51,7 @@ class Opening(models.Model):
             super(Equipment, units).write(dict(enrolled=True, enrolled_by=self.env.uid,
                                              enrolled_at=fields.Datetime.now()))
             for unit in units:
-                unit._event("enrolled", False, "unverified")
+                unit._event("enrolled", False, "unverified", reason="fleet-history-v1")
                 unit.message_post(body=_("Opening stock verified for %s. Inspection still required.", unit.reference))
         return True
 

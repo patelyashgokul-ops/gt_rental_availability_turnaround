@@ -62,10 +62,17 @@ class Unit(models.Model):
     def write(self, vals):
         if EXTRA.intersection(vals):
             raise AccessError(_("Use operational actions."))
-        if "active" in vals and not vals["active"]:
+        if "active" in vals:
             serialize(self)
-            if any(e.allocation_id or e.task_id or e.discrepancy for e in self):
+            if not vals["active"] and any(e.allocation_id or e.task_id or e.discrepancy for e in self):
                 raise ValidationError(_("Resolve active operations before archiving."))
+            previous = {e.id: e.active for e in self if e.enrolled}
+            result = super().write(vals)
+            for unit in self:
+                if unit.id in previous and previous[unit.id] != unit.active:
+                    unit._event("fleet_resume" if unit.active else "fleet_archive",
+                                unit.readiness, unit.readiness)
+            return result
         return super().write(vals)
 
     def _set(self, **values):
