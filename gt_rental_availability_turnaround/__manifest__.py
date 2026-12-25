@@ -4,6 +4,7 @@
     "category": "Supply Chain/Inventory",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
+    "live_test_url": "https://mail.google.com/mail/?view=cm&fs=1&to=patelyash.gokul%40gmail.com&su=Schedule%20Demo%20-%20Rental%20Availability%20%26%20Turnaround",
     "license": "OPL-1",
     "price": 129,
     "currency": "USD",
